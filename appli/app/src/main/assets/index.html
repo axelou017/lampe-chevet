@@ -20,9 +20,6 @@ button:active{transform:scale(.94)}
 /* Contour de repère au clavier seulement, jamais au doigt */
 :focus{outline:0}
 .clavier :focus-visible{outline:2px solid var(--texte);outline-offset:3px}
-@property --c1{syntax:"<color>";inherits:true;initial-value:#ffb46b}
-@property --c2{syntax:"<color>";inherits:true;initial-value:#ffb46b}
-@property --c3{syntax:"<color>";inherits:true;initial-value:#ffb46b}
 svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 .dessine svg.i *{stroke-dasharray:1;animation:trace .6s var(--doucement) backwards}
 .dessine svg.i *:nth-child(2){animation-delay:.08s}.dessine svg.i *:nth-child(3){animation-delay:.16s}.dessine svg.i *:nth-child(n+4){animation-delay:.22s}
@@ -68,7 +65,7 @@ nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
 #dome{display:block;width:100%;touch-action:none;cursor:pointer;overflow:visible;transition:transform .5s var(--ressort)}
 #dome.tenu{transform:scale(1.025)}
 .clavier #dome:focus-visible{outline-offset:8px;border-radius:24px}
-#eau{fill:url(#lueurs);transition:transform .7s var(--ressort)}
+#eau{fill:#fff;transition:transform .7s var(--ressort)}
 #dome.tenu #eau{transition:transform .12s linear}
 #vague{animation:vague 5s linear infinite}
 @keyframes vague{to{transform:translateX(-150px)}}
@@ -80,10 +77,10 @@ nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
 
 .commandes{display:flex;align-items:center;justify-content:center;gap:16px;margin:28px 0}
 .rond{width:60px;height:60px;border-radius:50%;background:var(--haut);display:grid;place-items:center;flex:none}
-#marche{width:150px;height:72px;border-radius:36px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));color:#0a0a0a;display:grid;place-items:center;transition:--c1 .35s,--c2 .35s,--c3 .35s,width .55s var(--ressort),color .35s,transform .35s var(--ressort)}
+#marche{width:150px;height:72px;border-radius:36px;background:var(--d);color:#0a0a0a;display:grid;place-items:center;transition:width .55s var(--ressort),color .35s,transform .35s var(--ressort)}
 #marche svg.i{width:28px;height:28px}
 .eteinte #marche{width:72px;background:var(--haut);color:var(--texte)}
-#couleur i{width:32px;height:32px;border-radius:50%;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transition:--c1 .35s,--c2 .35s,--c3 .35s}
+#couleur i{width:32px;height:32px;border-radius:50%;background:var(--d)}
 #mode{display:block;text-align:center;height:24px;margin:0 0 12px;color:var(--doux)}
 
 /* Avancé : une jauge par LED, glisser règle l'intensité, toucher ouvre la couleur */
@@ -199,10 +196,11 @@ dialog.la::backdrop{opacity:.65}
 <section>
   <div style="position:relative;margin-top:24px">
     <svg id="dome" viewBox="0 0 300 186" role="slider" tabindex="0" aria-label="Intensité" aria-valuemin="1" aria-valuemax="100">
-      <linearGradient id="lueurs" gradientUnits="userSpaceOnUse" x1="28" x2="272" y1="0" y2="0"><stop offset=".14"/><stop offset=".5"/><stop offset=".86"/></linearGradient>
+      <linearGradient id="lueurs" gradientUnits="userSpaceOnUse" x1="28" x2="272" y1="0" y2="0"></linearGradient>
       <clipPath id="coupe"><path d="M28 152a122 122 0 0 1 244 0z"/></clipPath>
       <path id="verre" d="M28 152a122 122 0 0 1 244 0z"/>
-      <g clip-path="url(#coupe)"><g id="eau"><path id="vague" d="M0 5q37.5 -10 75 0t75 0t75 0t75 0t75 0t75 0V320H0z"/></g></g>
+      <mask id="niveau" maskUnits="userSpaceOnUse" x="0" y="0" width="300" height="186"><g id="eau"><path id="vague" d="M0 5q37.5 -10 75 0t75 0t75 0t75 0t75 0t75 0V320H0z"/></g></mask>
+      <g clip-path="url(#coupe)"><rect width="300" height="186" fill="url(#lueurs)" mask="url(#niveau)"/></g>
       <rect x="4" y="152" width="292" height="32" rx="12" fill="#242424"/>
     </svg>
     <div id="pct"></div>
@@ -252,7 +250,7 @@ dialog.la::backdrop{opacity:.65}
 <script>
 const $=id=>document.getElementById(id)
 // Aperçu dans un navigateur : un faux pont remplace la lampe.
-const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},version:()=>'1.2',installerMaj(){},
+const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},version:()=>'1.3',installerMaj(){},
   etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"dodo":0,"actif":-1,"heure":true,"wifi":false}',
   chargerApplis(){majApplis([['com.whatsapp','WhatsApp'],['com.google.android.gm','Gmail'],['com.discord','Discord'],['com.instagram.android','Instagram'],['a','Agenda'],['b','Spotify'],['c','Vinted']].map(([id,nom])=>({id,nom,icone:''})))}}
 const envoyer=o=>P.envoyer(JSON.stringify(o))
@@ -386,9 +384,10 @@ const leds=[1,2,3].map(n=>{
   for(const[k,v]of[['role','slider'],['aria-valuemin',0],['aria-valuemax',100]])l.setAttribute(k,v)
   $('leds').append(l);return l
 })
+let teintes
 function dessinerLampe(){
-  const st=document.documentElement.style,cs=etat.mode==3?['#ff7a4d','#8fe04a','#4d8dff']:etat.mode==4?['#2f7bff','#1fc8d6','#25d6b0']:couleurs().map(hex)
-  st.setProperty('--c',cs[1]);cs.forEach((c,i)=>st.setProperty('--c'+(i+1),c))
+  teintes=etat.mode==3?['#ff7a4d','#8fe04a','#4d8dff']:etat.mode==4?['#2f7bff','#1fc8d6','#25d6b0']:couleurs().map(hex)
+  document.documentElement.style.setProperty('--c',teintes[1])
   document.body.classList.toggle('eteinte',!etat.on)
   $('eau').style.transform=`translateY(${etat.on?150-etat.lum*1.26:166}px)`
   $('dome').dataset.mode=etat.on?etat.mode:0
@@ -434,7 +433,17 @@ function effet(mode,ms,i,c){
   if(mode==4){const m=.6*(.5+.5*Math.sin(2*Math.PI*((ms+i*900)%7000)/7000))+.4*bruit(ms,2300,i+21);return melange(melange([0,.22,1],[0,.95,.8],m),[.5,1,1],.6*Math.max(0,m-.75)/.25).map(x=>x*(.5+.5*m))}
   return c
 }
-const vu=[[0,0,0],[0,0,0],[0,0,0]],arrets=document.querySelectorAll('#lueurs stop');let avantMs=0
+// Trois lueurs qui se recouvrent en douceur, mélangées en OKLab : ni arête ni teinte grise entre deux couleurs.
+const PAS=24,PARTS=Array.from({length:PAS+1},(_,n)=>{const w=[.12,.5,.88].map(x=>Math.exp(-(((n/PAS-x)/.2)**2)/2)),s=w[0]+w[1]+w[2];return w.map(x=>x/s)})
+const versLab=c=>{
+  const[r,g,b]=c.map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+  const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b)
+  return[.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s]
+}
+const degrade=cs=>{const labs=cs.map(versLab);return PARTS.map(w=>`oklab(${[0,1,2].map(k=>(w[0]*labs[0][k]+w[1]*labs[1][k]+w[2]*labs[2][k]).toFixed(4)).join(' ')})`)}
+const arrets=PARTS.map((_,n)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','stop');s.setAttribute('offset',n/PAS);$('lueurs').append(s);return s})
+const vu=[[0,0,0],[0,0,0],[0,0,0]],bouton=vu.map(()=>[0,0,0]);let avantMs=0
+const change=(o,cle)=>o.cle!=cle&&(o.cle=cle,true)
 function direct(ms){
   requestAnimationFrame(direct)
   if(page)return
@@ -443,9 +452,11 @@ function direct(ms){
     const cible=etat.on?effet(etat.mode,t,i,[rgb>>16,rgb>>8&255,rgb&255].map(x=>x/255)).map(x=>x*(etat.sep?etat.led[i][1]/100:1)):[0,0,0]
     vu[i]=melange(vu[i],cible,part)
     const c=`rgb(${vu[i].map(x=>Math.round(x*255))})`
-    if(c==arrets[i].vu)return
-    arrets[i].vu=c;arrets[i].style.stopColor=c;leds[i].style.setProperty('--l',c)
+    if(change(leds[i],c))leds[i].style.setProperty('--l',c)
   })
+  if(change(arrets,vu.flat().map(x=>Math.round(x*255))+''))degrade(vu).forEach((c,n)=>arrets[n].style.stopColor=c)
+  teintes.forEach((h,i)=>bouton[i]=melange(bouton[i],[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)/255),part))
+  if(change(bouton,bouton.flat().map(x=>Math.round(x*255))+''))document.documentElement.style.setProperty('--d',`linear-gradient(90deg,${degrade(bouton)})`)
 }
 $('couleur').onclick=()=>choisirCouleur($('couleur'),['Couleur'],etat.rgb,[0xffb46b,0xff8a2e,0xffddb8,0xffffff,0xff3b30,0x2f7bff],c=>lampe({rgb:c,led:etat.led.map(l=>[c,l[1]]),mode:etat.mode>(etat.sep?2:1)?0:etat.mode,on:true}))
 $('dodo').onclick=()=>{
