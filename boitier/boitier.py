@@ -69,7 +69,8 @@ coque = moins(prisme([(R, 0)] + canneler(demi(R, POCHE+.3), False) + [(-R, 0)], 
     prisme(demi(R-MUR, MUR), 2, PROF+1),
     prisme(demi(R-1.2, 1.2), PROF-1.8, PROF+1),
     prisme(rect(12, 6, 0, 55, 0), 6, 14))          # passage des fils dans le plancher
-diffuseur = prisme(demi(R-1.2-JEU, 1.2+JEU), 0, 1.6)
+# Diffuseur : 0,6 mm là où passe la lumière, bord de 1,6 mm pour la tenue et le collage
+diffuseur = moins(prisme(demi(R-1.2-JEU, 1.2+JEU), 0, 1.6), prisme(demi(R-4.2, 4.2), .6, 2))
 # Socle : bac ouvert vers le haut, rebord pour poser le couvercle, prise USB de la carte et encoche à l'arrière (y+)
 socle = moins(prisme(canneler(rect(L, P, COIN), True, (0, -P/2)), 0, H),
     prisme(rect(22, 4, 0, 0, P/2+2), -1, H+1),      # bande plate autour de la prise
@@ -89,7 +90,15 @@ couvercle = moins(prisme(rect(L-4-2*JEU, P-4-2*JEU, COIN-2-JEU), 0, EP_COUV),
     prisme(rect(2*R+2*JEU, PROF+2*JEU, 0, 0, YP), EP_COUV-POCHE, EP_COUV+1),
     prisme(rect(14, 10, 0, 55, YP+PROF/2-10), -1, EP_COUV+1))
 
-pieces = dict(coque=coque, diffuseur=diffuseur, socle=socle, couvercle=couvercle)
+# Cache en TPU : bouche le jour autour de la fiche USB-C. Il s'enfile sur la fiche, puis entre dans le trou de 14 x 9.
+# La norme USB-C limite le plastique de la fiche à 12,35 x 6,5 mm : le manchon le laisse passer, les lèvres fendues s'y serrent.
+cache = moins(plus(prisme(rect(20, 14, 4), 0, 1.4), prisme(rect(14.2, 9.2, .6), 1, 4.4)),   # 0,1 mm de serrage par côté
+    prisme(rect(12.6, 6.9, 2.8), .8, 5),
+    prisme(rect(10, 5.2, 2.5), -1, 1),
+    *[prisme(rect(.5, 6.9, 0, x, 0), -1, .8) for x in (-3.2, 0, 3.2)],
+    prisme(rect(12.6, .5), -1, .8))
+
+pieces = dict(coque=coque, diffuseur=diffuseur, socle=socle, couvercle=couvercle, cache=cache)
 for nom, o in pieces.items():
     o.name = nom
     bm = bmesh.new(); bm.from_mesh(o.data)
@@ -106,6 +115,7 @@ zc = H - POCHE
 coque.matrix_world = Matrix.Translation((0, YP+PROF/2, zc)) @ debout
 diffuseur.matrix_world = Matrix.Translation((0, YP+PROF/2-(PROF-1.8), zc)) @ debout
 couvercle.location.z = H - EP_COUV
+cache.matrix_world = Matrix.Translation((0, P/2+1.4, 9.5)) @ debout
 bpy.context.view_layer.update()
 noms = list(pieces)
 for i, a in enumerate(noms):
@@ -115,6 +125,7 @@ for i, a in enumerate(noms):
         bpy.context.view_layer.update()
         me = t.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
         bm = bmesh.new(); bm.from_mesh(me); v = abs(bm.calc_volume()) if bm.faces else 0; bm.free()
+        if (a, b) == ('socle', 'cache'): assert 0 < v < 25, v; continue  # serrage voulu du TPU
         assert v < 1, f'collision {a}/{b} : {v:.1f} mm3'
         bpy.data.objects.remove(t)
 print('PAS DE COLLISION')
