@@ -1,0 +1,59 @@
+// Effets lumineux, sans matériel. L'appli (index.html) et simulation.html reprennent les mêmes formules.
+#pragma once
+#include <math.h>
+#include <stdint.h>
+
+struct Couleur { float r, g, b; };
+
+constexpr Couleur BOUGIE{1, .58f, .2f};
+
+inline Couleur depuisRgb(uint32_t c) { return {((c >> 16) & 255) / 255.f, ((c >> 8) & 255) / 255.f, (c & 255) / 255.f}; }
+inline Couleur fois(Couleur c, float k) { return {c.r * k, c.g * k, c.b * k}; }
+inline Couleur melange(Couleur a, Couleur b, float t) {
+  return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
+}
+
+// Hasard doux entre 0 et 1, une nouvelle valeur tous les `pas` ms : rien ne se répète à l'oeil.
+inline float hasard(uint32_t n, uint32_t graine) {
+  uint32_t x = (n ^ (graine * 0x9E3779B1u)) * 0x85EBCA6Bu;
+  x ^= x >> 13;
+  x *= 0xC2B2AE35u;
+  x ^= x >> 16;
+  return x / 4294967296.f;
+}
+inline float bruit(uint32_t ms, uint32_t pas, uint32_t graine) {
+  uint32_t n = ms / pas;
+  float f = (float)(ms % pas) / pas, a = hasard(n, graine);
+  return a + (hasard(n + 1, graine) - a) * f * f * (3 - 2 * f);
+}
+
+// Couleur de la LED i à l'instant ms, avant l'intensité.
+inline Couleur effet(int mode, uint32_t ms, int i, Couleur c) {
+  constexpr float PI_F = 3.14159265f;
+  if (mode == 1) {  // respiration : 2,4 s d'inspiration, 3,6 s d'expiration, léger décalage entre LED
+    float p = ((ms + i * 180) % 6000) / 6000.f;
+    float w = p < .4f ? .5f - .5f * cosf(PI_F * p / .4f) : .5f + .5f * cosf(PI_F * (p - .4f) / .6f);
+    return fois(c, .25f + .75f * w);
+  }
+  if (mode == 2) {  // bougie : dérive lente, tremblement propre à chaque LED, coups de vent rares
+    float vent = fmaxf(0, bruit(ms, 900, 9) - .7f) / .3f;
+    float k = 1 - .16f * bruit(ms, 1700, 8) - .2f * bruit(ms, 170, i + 1) - .4f * vent * bruit(ms, 110, i + 11);
+    float e = 1 + .7f * (1 - k);  // plus la flamme baisse, plus sa couleur se sature
+    return fois({powf(c.r, e), powf(c.g, e), powf(c.b, e)}, k);
+  }
+  if (mode == 3) {  // arc-en-ciel : même puissance sur toutes les teintes, étalé sur le ruban
+    float h = ((ms + i * 4000) % 30000) / 10000.f;
+    int j = (int)h;
+    float a = (h - j) * PI_F / 2, v[3] = {};
+    v[j] = powf(fmaxf(0, cosf(a)), .909f);
+    v[(j + 1) % 3] = powf(fmaxf(0, sinf(a)), .909f);
+    return {v[0], v[1], v[2]};
+  }
+  if (mode == 4) {  // océan : une houle qui traverse le ruban, des remous, un peu d'écume sur les crêtes
+    float houle = .5f + .5f * sinf(2 * PI_F * ((ms + i * 900) % 7000) / 7000.f);
+    float m = .6f * houle + .4f * bruit(ms, 2300, i + 21);
+    Couleur o = melange(melange({0, .22f, 1}, {0, .95f, .8f}, m), {.5f, 1, 1}, .6f * fmaxf(0, m - .75f) / .25f);
+    return fois(o, .5f + .5f * m);
+  }
+  return c;
+}

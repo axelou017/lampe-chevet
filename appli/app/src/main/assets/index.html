@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Lampe</title>
+<style>
+@font-face{font-family:Rubik;src:url(Rubik-Regular.ttf);font-weight:400}
+@font-face{font-family:Rubik;src:url(Rubik-Bold.ttf);font-weight:700}
+:root{--fond:#0a0a0a;--haut:#191919;--trait:#2b2b2b;--texte:#f5f5f5;--doux:#a3a3a3;--c:#ffb46b;
+  --ressort:cubic-bezier(.34,1.35,.5,1);--doucement:cubic-bezier(.22,1,.36,1);color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--fond)}
+body{margin:0 auto;max-width:520px;min-height:100vh;padding:12px 20px 116px;color:var(--texte);font:400 17px/1.3 Rubik,sans-serif;user-select:none;overflow-x:hidden}
+h1{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button,.rond{transition:transform .35s var(--ressort),background-color .25s,color .25s,opacity .25s}
+button:active{transform:scale(.94)}
+/* Contour de repère au clavier seulement, jamais au doigt */
+:focus{outline:0}
+.clavier :focus-visible{outline:2px solid var(--texte);outline-offset:3px}
+@property --c1{syntax:"<color>";inherits:true;initial-value:#ffb46b}
+@property --c2{syntax:"<color>";inherits:true;initial-value:#ffb46b}
+@property --c3{syntax:"<color>";inherits:true;initial-value:#ffb46b}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.dessine svg.i *{stroke-dasharray:1;animation:trace .6s var(--doucement) backwards}
+.dessine svg.i *:nth-child(2){animation-delay:.08s}.dessine svg.i *:nth-child(3){animation-delay:.16s}.dessine svg.i *:nth-child(n+4){animation-delay:.22s}
+@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+[hidden]{display:none!important}
+
+/* Changement de texte : TextStates de Spectrum UI, recette transitions.dev (Jakub Antalík) */
+.t-text-swap{display:inline-block;transition:transform 150ms ease-in-out,filter 150ms ease-in-out,opacity 150ms ease-in-out}
+.t-text-swap.is-exit{transform:translateY(-4px);filter:blur(2px);opacity:0}
+.t-text-swap.is-enter-start{transform:translateY(4px);filter:blur(2px);opacity:0;transition:none}
+
+/* Onglets */
+section{display:none}
+section.vu{display:block}
+section.vu>*{animation:arrive .5s var(--doucement) backwards}
+section.vu>*:nth-child(2){animation-delay:.04s}section.vu>*:nth-child(3){animation-delay:.08s}section.vu>*:nth-child(4){animation-delay:.12s}section.vu>*:nth-child(n+5){animation-delay:.16s}
+@keyframes arrive{from{transform:translateX(calc(var(--sens,1)*36px));opacity:0;filter:blur(4px)}}
+.tete{display:flex;align-items:center;justify-content:space-between;height:56px;margin:8px 0 20px}
+
+/* Pilule qui glisse : le bord avant part vite, le bord arrière traîne, elle s'étire comme une goutte */
+.glisse{position:relative;display:flex;background:var(--haut);border-radius:99px;padding:5px;isolation:isolate}
+.glisse>button{flex:1 1 0;min-width:0;height:50px;display:flex;align-items:center;justify-content:center;border-radius:99px;color:var(--doux)}
+.glisse>button[aria-pressed=true]{color:#0a0a0a}
+.piste{position:absolute;inset:5px;z-index:-1;pointer-events:none}
+.goutte{position:absolute;top:0;bottom:0;border-radius:99px;background:var(--texte);transition:left .26s var(--doucement),right .5s var(--ressort),opacity .2s,scale .3s var(--ressort)}
+.goutte.droite{transition:right .26s var(--doucement),left .5s var(--ressort),opacity .2s,scale .3s var(--ressort)}
+.goutte.vide{opacity:0;scale:.6}
+
+nav{position:fixed!important;left:50%;bottom:20px;width:min(calc(100% - 40px),380px);translate:-50% 0;z-index:5;box-shadow:0 0 0 1px var(--trait),0 12px 30px #000c}
+nav.glisse>button{transition:flex-grow .5s var(--ressort),color .25s,transform .35s var(--ressort)}
+nav.glisse>button[aria-pressed=true]{flex-grow:2}
+nav span{max-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:15px;transition:max-width .45s var(--doucement),opacity .25s,margin .45s var(--doucement)}
+nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
+
+/* Liaison */
+#bandeau{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--doucement),opacity .3s}
+#bandeau.replie{grid-template-rows:0fr;opacity:0}
+#bandeau>div{overflow:hidden;min-height:0;display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--doux);font-size:15px}
+.pil{height:48px;padding:0 22px;border-radius:99px;background:var(--texte);color:#0a0a0a;font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:2px 0}
+.pil svg.i{width:20px;height:20px}
+
+/* La lampe */
+#dome{display:block;width:100%;touch-action:none;cursor:pointer;overflow:visible;transition:transform .5s var(--ressort)}
+#dome.tenu{transform:scale(1.025)}
+.clavier #dome:focus-visible{outline-offset:8px;border-radius:24px}
+#eau{fill:url(#lueurs);transition:transform .7s var(--ressort)}
+#dome.tenu #eau{transition:transform .12s linear}
+#vague{animation:vague 5s linear infinite}
+@keyframes vague{to{transform:translateX(-150px)}}
+#verre{fill:color-mix(in srgb,var(--c) 16%,#161616);transition:fill .4s}
+.eteinte #verre{fill:#161616}
+#dome[data-mode="4"] #vague{animation-duration:2.4s}
+#pct{position:absolute;left:0;right:0;top:46%;text-align:center;font-size:52px;font-weight:700;letter-spacing:-.03em;pointer-events:none;opacity:0;transform:scale(.8);transition:opacity .2s,transform .4s var(--ressort);color:#fff;mix-blend-mode:difference}
+.tenu+#pct{opacity:1;transform:none}
+
+.commandes{display:flex;align-items:center;justify-content:center;gap:16px;margin:28px 0}
+.rond{width:60px;height:60px;border-radius:50%;background:var(--haut);display:grid;place-items:center;flex:none}
+#marche{width:150px;height:72px;border-radius:36px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));color:#0a0a0a;display:grid;place-items:center;transition:--c1 .35s,--c2 .35s,--c3 .35s,width .55s var(--ressort),color .35s,transform .35s var(--ressort)}
+#marche svg.i{width:28px;height:28px}
+.eteinte #marche{width:72px;background:var(--haut);color:var(--texte)}
+#couleur i{width:32px;height:32px;border-radius:50%;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transition:--c1 .35s,--c2 .35s,--c3 .35s}
+#mode{display:block;text-align:center;height:24px;margin:0 0 12px;color:var(--doux)}
+
+/* Avancé : une jauge par LED, glisser règle l'intensité, toucher ouvre la couleur */
+#avance .ligne{width:100%;text-align:left}
+#avance .ligne>svg:last-child{transition:transform .45s var(--ressort)}#avance.ouvert .ligne>svg:last-child{transform:rotate(180deg)}
+#leds{display:flex;gap:14px;padding:30px 14px 40px}
+.led{flex:1;height:150px;position:relative;border-radius:36px;cursor:pointer;touch-action:none;transition:transform .5s var(--ressort),opacity .25s}
+.led.tenu{transform:scale(1.05)}
+.led::before{content:"";position:absolute;inset:-6px;border-radius:42px;background:var(--l);opacity:.4;filter:blur(14px)}
+.led>div{position:absolute;inset:0;border-radius:inherit;overflow:hidden;background:var(--haut)}
+.led i{position:absolute;inset:0;background:color-mix(in srgb,var(--l) 86%,#4a4a4a);transition:transform .7s var(--ressort)}
+.led.tenu i{transition:transform .12s linear}
+.led b{position:absolute;inset:0;display:grid;place-items:center;font-size:26px;letter-spacing:-.02em;color:#fff;mix-blend-mode:difference;opacity:0;transition:opacity .2s}
+.led.tenu b,.clavier .led:focus-visible b{opacity:1}
+#reunir{width:100%;height:54px;position:relative;background:var(--haut);color:var(--texte)}
+#avance>.pli>div{margin:0 -20px;padding:0 20px}
+
+/* Lignes */
+.ligne{display:flex;align-items:center;gap:16px;min-height:64px}
+.ligne>b{font-weight:400;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:opacity .3s}
+.ligne img{width:38px;height:38px}
+.ligne.non>b,.ligne.non>img{opacity:.55}
+.bloc{border-top:1px solid var(--trait)}.bloc:first-of-type{border:0}
+.pli{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .5s var(--doucement),opacity .3s,visibility 0s .5s}
+.pli>div{overflow:hidden;min-height:0;margin:0 -5px;padding:0 5px}
+.ouvert>.pli{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .5s var(--doucement),opacity .4s .1s}
+.fin{padding-bottom:20px}
+.inter{appearance:none;width:58px;height:34px;border-radius:17px;background:var(--trait);position:relative;flex:none;margin:0;cursor:pointer;transition:background .3s}
+.inter::before{content:"";position:absolute;inset:-8px}
+.inter::after{content:"";position:absolute;top:4px;bottom:4px;left:4px;right:28px;border-radius:13px;background:var(--texte);transition:left .2s var(--doucement),right .45s var(--ressort),background .3s}
+.inter:checked{background:var(--texte)}
+.inter:checked::after{left:28px;right:4px;background:#0a0a0a;transition:right .2s var(--doucement),left .45s var(--ressort),background .3s}
+
+/* Réveils */
+.heure{position:relative;font-size:54px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;transition:opacity .3s}
+.heure input,.petite input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.heure input::-webkit-calendar-picker-indicator,.petite input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
+.heure:focus-within,.petite:focus-within{outline:2px solid var(--trait);outline-offset:6px;border-radius:8px}
+.reveil{padding:14px 0}
+.reveil.non .heure{opacity:.4}
+.reveil .ligne{min-height:72px}
+.detail{flex:1;height:48px;display:flex;align-items:center;justify-content:flex-end;gap:4px;color:var(--doux);font-size:15px}
+.detail svg.i{width:20px;transition:transform .45s var(--ressort)}.ouvert .detail svg.i{transform:rotate(180deg)}
+/* Les jours voisins fusionnent en une seule pilule */
+.jours{display:flex;padding:8px 0 16px}
+.jours button{flex:1;height:46px;position:relative;isolation:isolate;color:var(--doux)}
+.jours button::before{content:"";position:absolute;z-index:-1;inset:0 2px;border-radius:23px;background:var(--texte);opacity:0;transform:scale(.4);transition:all .4s var(--ressort),opacity .15s}
+.jours [aria-pressed=true]{color:#0a0a0a}
+.jours [aria-pressed=true]::before{opacity:1;transform:none}
+.jours .g::before{left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
+.jours .d::before{right:-1px;border-top-right-radius:0;border-bottom-right-radius:0}
+.duree{display:flex;align-items:center;gap:14px}.duree .glisse{flex:1}.duree .glisse>button{height:42px;font-size:15px}
+#demo{position:relative;overflow:hidden;background:var(--haut);color:var(--texte)}
+#demo i{position:absolute;inset:0;background:var(--c);transform:scaleX(0);transform-origin:left}
+#demo.joue i{transform:none;transition:transform 20s linear}
+#demo>:not(i){position:relative}
+
+/* Recherche : le rond s'ouvre en champ */
+#cherche{position:relative;width:48px;height:48px;border-radius:24px;background:var(--haut);overflow:hidden;transition:width .5s var(--ressort)}
+#cherche:focus-within,#cherche.plein{width:200px}
+#cherche svg{position:absolute;left:12px;top:12px;pointer-events:none}
+#cherche input{width:100%;height:100%;border:0;background:none;padding:0 16px 0 46px;outline:0;opacity:0;transition:opacity .3s;user-select:text}
+#cherche:focus-within input,#cherche.plein input{opacity:1}
+.puce{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;transition:transform .45s var(--ressort),opacity .2s}
+.puce i{width:28px;height:28px;border-radius:50%;background:var(--p);transition:background .3s}
+.non .puce{transform:scale(0);opacity:0;pointer-events:none;visibility:hidden}
+
+/* Claquement */
+#claqueIco{position:relative}
+#claqueIco.recu svg{animation:claque .5s var(--ressort)}
+#claqueIco.recu::before,#claqueIco.recu::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c);animation:onde .8s var(--doucement) forwards}
+#claqueIco.recu::after{animation-delay:.12s}
+@keyframes claque{30%{transform:scale(1.4) rotate(-12deg)}}
+@keyframes onde{from{transform:scale(.5);opacity:1}to{transform:scale(2.2);opacity:0}}
+
+.petite{position:relative;flex:1;height:56px;border-radius:28px;background:var(--haut);display:grid;place-items:center;font-size:22px;font-variant-numeric:tabular-nums}
+.champ{width:100%;height:54px;border:0;border-radius:27px;background:var(--haut);padding:0 22px;margin-bottom:10px;user-select:text}
+::placeholder{color:var(--doux)}
+
+/* Feuille : le bouton touché se transforme en panneau */
+dialog{position:fixed;margin:0;padding:0;border:0;overflow:hidden;max-width:none;max-height:none;background:var(--haut);color:var(--texte);outline:0}
+dialog::backdrop{background:#000;opacity:0;transition:opacity .35s}
+dialog.la::backdrop{opacity:.65}
+#dedans{position:absolute;left:50%;top:0;translate:-50% 0;padding:26px 24px 24px}
+#dedans>*{transition:opacity .25s,transform .5s var(--ressort);opacity:0;transform:translateY(18px)}
+.la #dedans>*{opacity:1;transform:none}
+.la #dedans>*:nth-child(1){transition-delay:.12s}.la #dedans>*:nth-child(2){transition-delay:.16s}.la #dedans>*:nth-child(3){transition-delay:.2s}.la #dedans>*:nth-child(4){transition-delay:.24s}
+.titre{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;margin-bottom:22px}
+.titre img{width:34px;height:34px}
+#roue{position:relative;width:min(100%,264px);aspect-ratio:1;border-radius:50%;margin:0 auto 24px;touch-action:none;cursor:pointer;
+  background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+#prise{position:absolute;width:36px;height:36px;margin:-18px;border-radius:50%;border:4px solid #fff;box-shadow:0 2px 10px #0009;pointer-events:none;transition:left .5s var(--ressort),top .5s var(--ressort),scale .35s var(--ressort)}
+#roue.tenu #prise{transition:scale .35s var(--ressort);scale:1.7}
+.teintes{display:flex;justify-content:space-between;margin-bottom:22px}
+.teintes button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.teintes i{width:34px;height:34px;border-radius:50%;transition:transform .4s var(--ressort),box-shadow .3s}
+.teintes [aria-pressed=true] i{transform:scale(.72);box-shadow:0 0 0 5px var(--haut),0 0 0 8px var(--texte)}
+.bas{display:flex;gap:10px}.bas .pil{flex:1;height:54px}.bas .second{background:var(--trait);color:var(--texte)}
+.durees{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}
+.durees button{height:72px;border-radius:36px;background:var(--trait);font-size:24px}
+.phase svg.i{transition:transform .4s var(--ressort)}
+.phase[data-phase=attente] svg.i{animation:tour 1s linear infinite}
+@keyframes tour{to{transform:rotate(1turn)}}
+#enReveil .bas{padding:4px 0 16px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="bandeau"><div><span id="statut" class="t-text-swap" role="status"></span><button id="btnCx" class="pil">Connecter</button></div></div>
+<div id="majBloc" hidden><div class="bas"><button class="pil phase" id="majOk"><span class="t-text-swap"></span></button></div></div>
+<div id="enReveil" hidden><div class="bas"><button class="pil second" id="pause">Dans 10 min</button><button class="pil" id="stop">Arrêter</button></div></div>
+
+<section>
+  <div style="position:relative;margin-top:24px">
+    <svg id="dome" viewBox="0 0 300 186" role="slider" tabindex="0" aria-label="Intensité" aria-valuemin="1" aria-valuemax="100">
+      <linearGradient id="lueurs" gradientUnits="userSpaceOnUse" x1="28" x2="272" y1="0" y2="0"><stop offset=".14"/><stop offset=".5"/><stop offset=".86"/></linearGradient>
+      <clipPath id="coupe"><path d="M28 152a122 122 0 0 1 244 0z"/></clipPath>
+      <path id="verre" d="M28 152a122 122 0 0 1 244 0z"/>
+      <g clip-path="url(#coupe)"><g id="eau"><path id="vague" d="M0 5q37.5 -10 75 0t75 0t75 0t75 0t75 0t75 0V320H0z"/></g></g>
+      <rect x="4" y="152" width="292" height="32" rx="12" fill="#242424"/>
+    </svg>
+    <div id="pct"></div>
+  </div>
+  <div class="commandes"><button class="rond" id="couleur" aria-label="Couleur"><i></i></button><button id="marche"></button><button class="rond" id="dodo" aria-label="Extinction progressive"></button></div>
+  <span id="mode" class="t-text-swap"></span>
+  <div id="modes"></div>
+  <div class="bloc" id="avance" style="margin-top:28px">
+    <button class="ligne" id="avanceLigne" aria-expanded="false"><span id="avanceIco"></span><b>Avancé</b></button>
+    <div class="pli"><div><div id="leds"></div><div class="fin" id="reunirBloc"><button class="pil second" id="reunir">Réunir les 3 lumières</button></div></div></div>
+  </div>
+  <div class="bloc" id="claqueBloc">
+    <div class="ligne"><span id="claqueIco"></span><b>Claquement de doigts</b><input type="checkbox" class="inter" id="claque" aria-label="Claquement de doigts"></div>
+    <div class="pli"><div><div class="fin" id="sens"></div></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="tete"><h1>Réveils</h1><button class="pil" id="demo"><i></i><span class="t-text-swap">Aperçu</span></button></div>
+  <div id="reveils"></div>
+</section>
+
+<section>
+  <div class="tete"><h1>Notifs</h1><label id="cherche"><input id="filtre" aria-label="Chercher une appli" autocapitalize="off"></label></div>
+  <button class="pil" id="acces" style="width:100%;margin-bottom:16px">Autoriser l'accès aux notifications</button>
+  <div class="ligne"><span id="rappelIco"></span><b>Rappel si non lu</b><input type="checkbox" class="inter" id="rappel" aria-label="Rappel si non lu"></div>
+  <div id="appels"></div>
+  <div class="bloc" id="applis"></div>
+</section>
+
+<section>
+  <div class="tete"><h1>Réglages</h1></div>
+  <div class="bloc" id="nuitBloc">
+    <div class="ligne"><span id="nuitIco"></span><b>Couper les notifs la nuit</b><input type="checkbox" class="inter" id="nuitOn" aria-label="Couper les notifs la nuit"></div>
+    <div class="pli"><div><div class="ligne fin"><label class="petite"><span id="deTxt"></span><input type="time" id="nuitDe" aria-label="Début"></label><label class="petite"><span id="aTxt"></span><input type="time" id="nuitA" aria-label="Fin"></label></div></div></div>
+  </div>
+  <div class="bloc" id="wifiBloc">
+    <button class="ligne" id="wifiLigne" style="width:100%;text-align:left" aria-expanded="false"><span id="wifiIco"></span><b>Wi-Fi</b><span id="wifiEtat" class="t-text-swap" style="color:var(--doux)"></span></button>
+    <div class="pli"><div><div class="fin"><input class="champ" id="ssid" placeholder="Réseau 2,4 GHz" aria-label="Nom du réseau" autocapitalize="off"><input class="champ" id="pass" type="password" placeholder="Mot de passe" aria-label="Mot de passe"><button class="pil phase" id="wifiOk" style="width:100%;height:54px"><span class="t-text-swap">Enregistrer</span></button></div></div></div>
+  </div>
+  <div class="bloc ligne"><span id="versionIco"></span><b>Version</b><span id="version" style="color:var(--doux)"></span></div>
+</section>
+
+<nav></nav>
+<dialog id="feuille"><div id="dedans"></div></dialog>
+
+<script>
+const $=id=>document.getElementById(id)
+// Aperçu dans un navigateur : un faux pont remplace la lampe.
+const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},version:()=>'1.2',installerMaj(){},
+  etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"dodo":0,"actif":-1,"heure":true,"wifi":false}',
+  chargerApplis(){majApplis([['com.whatsapp','WhatsApp'],['com.google.android.gm','Gmail'],['com.discord','Discord'],['com.instagram.android','Instagram'],['a','Agenda'],['b','Spotify'],['c','Vinted']].map(([id,nom])=>({id,nom,icone:''})))}}
+const envoyer=o=>P.envoyer(JSON.stringify(o))
+const hex=n=>'#'+n.toString(16).padStart(6,'0')
+const el=(t,props={},...enfants)=>{const e=Object.assign(document.createElement(t),props);e.append(...enfants);return e}
+const deux=n=>String(n).padStart(2,'0'),heure=m=>deux(m/60|0)+':'+deux(m%60),minutes=v=>{const[h,m]=v.split(':');return h*60+ +m}
+
+// Icônes, grille de 24
+const TRACES={
+  lampe:'<path d="M4.5 15a7.5 7.5 0 0 1 15 0"/><path d="M3 15h18v4H3z"/>',
+  reveil:'<path d="M7 17a5 5 0 0 1 10 0"/><path d="M3 20.5h18"/><path d="M12 4v4"/><path d="M4.6 9.6l2 2"/><path d="M19.4 9.6l-2 2"/>',
+  notif:'<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 21h4"/>',
+  reglages:'<path d="M4 8h7M17 8h3"/><circle cx="14" cy="8" r="3"/><path d="M4 16h3M13 16h7"/><circle cx="10" cy="16" r="3"/>',
+  marche:'<path d="M12 3v8"/><path d="M7 6.3a8 8 0 1 0 10 0"/>',
+  lune:'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  fixe:'<circle cx="12" cy="12" r="7"/>',
+  souffle:'<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="9.5"/>',
+  bougie:'<path d="M12 3c4 4.5 5.5 7 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 11 8 9.500 9 8c.6 1.500 1.300 2 2 2.200C11.700 8 12 5.500 12 3z"/>',
+  arc:'<path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M11 18a1 1 0 0 1 2 0"/>',
+  ocean:'<path d="M3 8c3-3 6 3 9 0s6 3 9 0"/><path d="M3 13c3-3 6 3 9 0s6 3 9 0"/><path d="M3 18c3-3 6 3 9 0s6 3 9 0"/>',
+  maj:'<path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/>',
+  avance:'<rect x="3.5" y="5" width="4.500" height="14" rx="2.250"/><rect x="9.750" y="5" width="4.500" height="14" rx="2.250"/><rect x="16" y="5" width="4.500" height="14" rx="2.250"/>',
+  claque:'<path d="M3 12h2.500l2-5 3.500 12 3-15 2.500 8H21"/>',
+  rappel:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+  tel:'<path d="M6 3.500h3l1.500 4.500-2 1.500a11 11 0 0 0 6 6l1.500-2 4.500 1.500v3a2.500 2.500 0 0 1-2.700 2.500A16.500 16.500 0 0 1 3.500 6.200 2.500 2.500 0 0 1 6 3.500z"/>',
+  wifi:'<path d="M3 9.500a13 13 0 0 1 18 0"/><path d="M6.500 13.500a8 8 0 0 1 11 0"/><path d="M10 17.300a3 3 0 0 1 4 0"/>',
+  loupe:'<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
+  bas:'<path d="M6 9.500l6 6 6-6"/>',ok:'<path d="M5 12.500l4.500 4.500L19 7.500"/>',lance:'<path d="M8 5.500l10 6.500-10 6.500z"/>',tourne:'<path d="M12 3.500a8.500 8.500 0 1 1-8.500 8.500"/>'}
+const ico=n=>{const t=el('template',{innerHTML:`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${TRACES[n]}</svg>`}).content.firstChild;for(const p of t.children)p.setAttribute('pathLength',1);return t}
+const tracer=(e,n)=>{e.querySelector('svg')?.remove();e.prepend(ico(n));e.classList.remove('dessine');void e.offsetWidth;e.classList.add('dessine')}
+for(const[e,n]of[['avanceIco','avance'],['claqueIco','claque'],['rappelIco','rappel'],['nuitIco','lune'],['wifiIco','wifi'],['versionIco','maj'],['cherche','loupe'],['marche','marche']])$(e).prepend(ico(n))
+$('demo').insertBefore(ico('lance'),$('demo').lastElementChild)
+
+// Textes : sortie vers le haut, entrée par le bas
+function texte(e,t){
+  if((e.cible??e.textContent)==t)return
+  e.cible=t;clearTimeout(e.minuteur);e.classList.add('is-exit')
+  e.minuteur=setTimeout(()=>{e.textContent=t;e.classList.replace('is-exit','is-enter-start');void e.offsetHeight;e.classList.remove('is-enter-start')},150)
+}
+function phase(b,nom,t){
+  b.dataset.phase=nom;b.disabled=!!nom;b.querySelector('svg')?.remove()
+  if(nom)tracer(b,nom=='ok'?'ok':'tourne');texte(b.querySelector('span'),t)
+}
+
+// Sélecteur à pilule glissante. large : le bouton actif prend deux parts et montre son nom.
+function glisse(cont,choix,agir,large){
+  cont.classList.add('glisse')
+  const g=el('div',{className:'goutte vide'}),total=choix.length+(large?1:0)
+  const bs=choix.map((c,i)=>{const b=el('button',{type:'button',ariaLabel:c.nom,onclick(){if(c.icone){b.classList.remove('dessine');void b.offsetWidth;b.classList.add('dessine')}agir(i)}},...(c.icone?[ico(c.icone)]:[c.nom]),...(large?[el('span',{textContent:c.nom})]:[]));return b})
+  cont.append(el('div',{className:'piste'},g),...bs)
+  let actuel=-1
+  return i=>{
+    if(i==actuel)return
+    g.classList.toggle('droite',i>actuel);g.classList.toggle('vide',i<0)
+    if(i>=0){g.style.left=i/total*100+'%';g.style.right=100-(i+(large?2:1))/total*100+'%'}
+    bs.forEach((b,j)=>b.setAttribute('aria-pressed',j==i));actuel=i
+  }
+}
+
+let etat={on:false,rgb:0xffb46b,lum:60,mode:0,sep:false,led:[[0xffb46b,100],[0xffb46b,100],[0xffb46b,100]],rev:[],nuit:[0,1320,420],dodo:0,actif:-1}
+let toucheA=0
+const reglages=Object.assign({rappel:false,applis:{}},JSON.parse(P.lire()))
+const garder=()=>P.ecrire(JSON.stringify(reglages))
+
+addEventListener('keydown',()=>document.documentElement.classList.add('clavier'))
+addEventListener('pointerdown',()=>document.documentElement.classList.remove('clavier'),true)
+
+// Onglets
+const pages=[...document.querySelectorAll('section')];let page=0
+const nav=glisse(document.querySelector('nav'),[{nom:'Lampe',icone:'lampe'},{nom:'Réveils',icone:'reveil'},{nom:'Notifs',icone:'notif'},{nom:'Réglages',icone:'reglages'}],aller,true)
+function aller(i){document.body.style.setProperty('--sens',i<page?-1:1);pages.forEach((s,j)=>s.classList.toggle('vu',j==i));page=i;nav(i);scrollTo(0,0)}
+
+// Couleurs
+function hsRgb(h,s){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(1-s*Math.max(0,Math.min(k,4-k,1))))};return f(5)<<16|f(3)<<8|f(1)}
+function rgbHs(c){const r=c>>16,g=c>>8&255,b=c&255,M=Math.max(r,g,b),d=M-Math.min(r,g,b);return[d?60*(M==r?((g-b)/d+6)%6:M==g?(b-r)/d+2:(r-g)/d+4):0,M?d/M:0]}
+
+// Feuille : le bouton touché grandit jusqu'à devenir le panneau, puis y retourne
+const F=$('feuille');let origine,anim
+const boite=r=>({left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})
+const calme=matchMedia('(prefers-reduced-motion:reduce)').matches
+function morph(vers){
+  const o=origine.getBoundingClientRect(),l=Math.min(innerWidth-24,440),h=$('dedans').offsetHeight
+  const a={...boite(o),borderRadius:o.height/2+'px'},b={...boite({left:(innerWidth-l)/2,top:Math.max(12,innerHeight-h-12),width:l,height:h}),borderRadius:'36px'}
+  Object.assign(F.style,b)
+  anim?.cancel()
+  return anim=F.animate(vers?[a,b]:[b,a],{duration:calme?0:vers?520:340,easing:vers?'cubic-bezier(.3,1.22,.4,1)':'cubic-bezier(.5,0,.2,1)'})
+}
+function ouvrir(depuis,...contenu){
+  if(F.open)return
+  origine=depuis;$('dedans').style.width=Math.min(innerWidth-24,440)+'px'
+  $('dedans').replaceChildren(...contenu);F.showModal();morph(true);depuis.style.opacity=0
+  void F.offsetHeight;F.classList.add('la')
+}
+function fermer(){
+  if(!F.classList.contains('la'))return
+  F.classList.remove('la');morph(false).onfinish=()=>{F.close();origine.style.opacity=''}
+}
+F.oncancel=e=>{e.preventDefault();fermer()}
+F.onclick=e=>{if(e.target==F&&F.classList.contains('la')){const r=F.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)fermer()}}
+
+// Sélecteur de couleur : roue libre et raccourcis
+function choisirCouleur(depuis,titre,rgb,raccourcis,agir,tester){
+  let[h,s]=rgbHs(rgb)
+  const prise=el('div',{id:'prise'}),roue=el('div',{id:'roue',tabIndex:0,ariaLabel:'Teinte et saturation'},prise)
+  roue.setAttribute('role','slider');roue.setAttribute('aria-valuemin',0);roue.setAttribute('aria-valuemax',360)
+  const puces=raccourcis.map(c=>{const i=el('i');i.style.background=hex(c);return el('button',{ariaLabel:hex(c),onclick(){[h,s]=rgbHs(c);rgb=c;montrer();agir(c)}},i)})
+  function montrer(){
+    const a=h*Math.PI/180
+    prise.style.left=50+50*s*Math.sin(a)+'%';prise.style.top=50-50*s*Math.cos(a)+'%';prise.style.background=hex(rgb)
+    roue.setAttribute('aria-valuenow',Math.round(h));puces.forEach((p,i)=>p.setAttribute('aria-pressed',raccourcis[i]==rgb))
+  }
+  const poser=()=>{rgb=hsRgb(h,s);montrer();agir(rgb)}
+  const viser=e=>{const r=roue.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1;h=(Math.atan2(x,-y)*180/Math.PI+360)%360;s=Math.min(1,Math.hypot(x,y));poser()}
+  roue.onpointerdown=e=>{roue.setPointerCapture(e.pointerId);roue.classList.add('tenu');viser(e)}
+  roue.onpointermove=e=>{if(roue.classList.contains('tenu'))viser(e)}
+  roue.onpointerup=roue.onpointercancel=()=>roue.classList.remove('tenu')
+  roue.onkeydown=e=>{const k={ArrowRight:[6,0],ArrowLeft:[-6,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[e.key];if(!k)return;e.preventDefault();h=(h+k[0]+360)%360;s=Math.max(0,Math.min(1,s+k[1]));poser()}
+  montrer()
+  const essai=tester&&el('button',{className:'pil second phase',onclick(){tester(rgb);phase(essai,'ok','Envoyé');setTimeout(()=>phase(essai,'','Tester'),1500)}},el('span',{className:'t-text-swap',textContent:'Tester'}))
+  ouvrir(depuis,el('div',{className:'titre'},...titre),roue,el('div',{className:'teintes'},...puces),el('div',{className:'bas'},...(essai?[essai]:[]),el('button',{className:'pil',onclick:fermer},'OK')))
+}
+
+// Lampe
+let envoi
+function lampe(o){Object.assign(etat,o);toucheA=Date.now();dessinerLampe();if(!envoi)envoi=setTimeout(()=>{envoi=0;envoyer({c:'lampe',on:etat.on,rgb:etat.rgb,lum:etat.lum,mode:etat.mode,sep:etat.sep,led:etat.led})},70)}
+const MODES=['Fixe','Respiration','Bougie','Arc-en-ciel','Océan']
+const mode=glisse($('modes'),['fixe','souffle','bougie','arc','ocean'].map((icone,i)=>({nom:MODES[i],icone})),i=>lampe({mode:i,on:true}))
+const couleurs=()=>etat.sep?etat.led.map(l=>l[0]):Array(3).fill(etat.mode==2?0xff9433:etat.rgb)
+const leds=[1,2,3].map(n=>{
+  const l=el('div',{className:'led',tabIndex:0,ariaLabel:'Lumière '+n},el('div',{},el('i')),el('b'))
+  for(const[k,v]of[['role','slider'],['aria-valuemin',0],['aria-valuemax',100]])l.setAttribute(k,v)
+  $('leds').append(l);return l
+})
+function dessinerLampe(){
+  const st=document.documentElement.style,cs=etat.mode==3?['#ff7a4d','#8fe04a','#4d8dff']:etat.mode==4?['#2f7bff','#1fc8d6','#25d6b0']:couleurs().map(hex)
+  st.setProperty('--c',cs[1]);cs.forEach((c,i)=>st.setProperty('--c'+(i+1),c))
+  document.body.classList.toggle('eteinte',!etat.on)
+  $('eau').style.transform=`translateY(${etat.on?150-etat.lum*1.26:166}px)`
+  $('dome').dataset.mode=etat.on?etat.mode:0
+  $('dome').setAttribute('aria-valuenow',etat.lum);$('pct').textContent=etat.lum
+  leds.forEach((l,i)=>{const v=etat.sep?etat.led[i][1]:100;l.setAttribute('aria-valuenow',v);l.lastElementChild.textContent=v;l.querySelector('i').style.transform=`translateY(${100-v}%)`})
+  $('reunirBloc').hidden=!etat.sep
+  $('marche').ariaLabel=etat.on?'Éteindre':'Allumer'
+  mode(etat.mode);texte($('mode'),MODES[etat.mode])
+}
+$('marche').onclick=()=>{tracer($('marche'),'marche');lampe({on:!etat.on})}
+// Glisser règle, toucher agit. haut et bas : place de 100 et de 0 dans la hauteur de l'élément.
+function jauge(d,lire,regler,toucher,haut,bas,mini){
+  let y0=null;const borne=v=>Math.max(mini,Math.min(100,Math.round(v)))
+  d.onpointerdown=e=>{d.setPointerCapture(e.pointerId);y0=e.clientY}
+  d.onpointermove=e=>{
+    if(y0==null||!d.classList.contains('tenu')&&Math.abs(e.clientY-y0)<7)return
+    d.classList.add('tenu')
+    const r=d.getBoundingClientRect();regler(borne((bas-(e.clientY-r.top)/r.height)/(bas-haut)*100))
+  }
+  d.onpointerup=()=>{const touche=y0!=null&&!d.classList.contains('tenu');y0=null;d.classList.remove('tenu');if(touche)toucher()}
+  d.onpointercancel=()=>{y0=null;d.classList.remove('tenu')}
+  d.onkeydown=e=>{const k={ArrowUp:5,ArrowRight:5,ArrowDown:-5,ArrowLeft:-5}[e.key];if(k)regler(borne(lire()+k));else if(e.key==' '||e.key=='Enter')toucher();else return;e.preventDefault()}
+}
+jauge($('dome'),()=>etat.lum,lum=>lampe({on:true,lum}),()=>lampe({on:!etat.on}),30/186,152/186,1)
+// La première LED modifiée sépare les trois, en gardant ce qu'on voit.
+function regleLed(i,rgb,lum){
+  const cs=couleurs(),led=etat.led.map((l,j)=>[j==i&&rgb!=null?rgb:cs[j],j==i&&lum!=null?lum:etat.sep?l[1]:100])
+  lampe({sep:true,led,on:true,mode:rgb!=null&&etat.mode>2?0:etat.mode})
+}
+leds.forEach((l,i)=>jauge(l,()=>etat.sep?etat.led[i][1]:100,lum=>regleLed(i,null,lum),()=>choisirCouleur(l,['Lumière '+(i+1)],couleurs()[i],RACCOURCIS,c=>regleLed(i,c)),0,1,0))
+$('avanceLigne').append(ico('bas'))
+$('avanceLigne').onclick=()=>{$('avanceLigne').ariaExpanded=$('avance').classList.toggle('ouvert')+''}
+$('reunir').onclick=()=>lampe({sep:false})
+
+// Rendu en direct : mêmes formules que lampe_carte/effets.h
+const melange=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
+function hasard(n,g){let x=Math.imul(n^Math.imul(g,0x9E3779B1),0x85EBCA6B);x^=x>>>13;x=Math.imul(x,0xC2B2AE35);return((x^x>>>16)>>>0)/4294967296}
+function bruit(ms,pas,g){const n=Math.floor(ms/pas),f=ms%pas/pas,a=hasard(n,g);return a+(hasard(n+1,g)-a)*f*f*(3-2*f)}
+function effet(mode,ms,i,c){
+  if(mode==1){const p=(ms+i*180)%6000/6000,w=p<.4?.5-.5*Math.cos(Math.PI*p/.4):.5+.5*Math.cos(Math.PI*(p-.4)/.6);return c.map(x=>x*(.25+.75*w))}
+  if(mode==2){const vent=Math.max(0,bruit(ms,900,9)-.7)/.3,k=1-.16*bruit(ms,1700,8)-.2*bruit(ms,170,i+1)-.4*vent*bruit(ms,110,i+11);return c.map(x=>x**(1+.7*(1-k))*k)}
+  if(mode==3){const h=(ms+i*4000)%30000/10000,j=h|0,a=(h-j)*Math.PI/2,v=[0,0,0];v[j]=Math.max(0,Math.cos(a))**.909;v[(j+1)%3]=Math.max(0,Math.sin(a))**.909;return v}
+  if(mode==4){const m=.6*(.5+.5*Math.sin(2*Math.PI*((ms+i*900)%7000)/7000))+.4*bruit(ms,2300,i+21);return melange(melange([0,.22,1],[0,.95,.8],m),[.5,1,1],.6*Math.max(0,m-.75)/.25).map(x=>x*(.5+.5*m))}
+  return c
+}
+const vu=[[0,0,0],[0,0,0],[0,0,0]],arrets=document.querySelectorAll('#lueurs stop');let avantMs=0
+function direct(ms){
+  requestAnimationFrame(direct)
+  if(page)return
+  const part=1-Math.exp(-(ms-avantMs)/120),t=calme?0:Math.floor(ms);avantMs=ms
+  couleurs().forEach((rgb,i)=>{
+    const cible=etat.on?effet(etat.mode,t,i,[rgb>>16,rgb>>8&255,rgb&255].map(x=>x/255)).map(x=>x*(etat.sep?etat.led[i][1]/100:1)):[0,0,0]
+    vu[i]=melange(vu[i],cible,part)
+    const c=`rgb(${vu[i].map(x=>Math.round(x*255))})`
+    if(c==arrets[i].vu)return
+    arrets[i].vu=c;arrets[i].style.stopColor=c;leds[i].style.setProperty('--l',c)
+  })
+}
+$('couleur').onclick=()=>choisirCouleur($('couleur'),['Couleur'],etat.rgb,[0xffb46b,0xff8a2e,0xffddb8,0xffffff,0xff3b30,0x2f7bff],c=>lampe({rgb:c,led:etat.led.map(l=>[c,l[1]]),mode:etat.mode>(etat.sep?2:1)?0:etat.mode,on:true}))
+$('dodo').onclick=()=>{
+  const choisir=m=>{envoyer({c:'dodo',min:m});fermer()}
+  ouvrir($('dodo'),el('div',{className:'titre'},ico('lune'),'Extinction, en minutes'),
+    el('div',{className:'durees'},...[10,20,30,60].map(m=>el('button',{textContent:m,ariaLabel:m+' minutes',onclick:()=>choisir(m)}))),
+    el('div',{className:'bas'},el('button',{className:'pil second',onclick:()=>etat.dodo?choisir(0):fermer()},etat.dodo?'Annuler':'Fermer')))
+}
+
+// Claquement
+const sens=glisse($('sens'),['Faible','Normale','Forte'].map(nom=>({nom})),i=>{P.reglerSens(i);sens(i)})
+sens(P.sens())
+$('claque').onchange=e=>{$('claqueBloc').classList.toggle('ouvert',e.target.checked);P.activerClaque(e.target.checked)}
+function claquementRecu(){const e=$('claqueIco');e.classList.remove('recu');void e.offsetWidth;e.classList.add('recu')}
+
+// Réveils
+const DUREES=[10,20,30,45,60],JOURS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']
+const resume=j=>({0:'Une fois',31:'Semaine',96:'Week-end',127:'Tous les jours'})[j]??JOURS.filter((_,i)=>j>>i&1).join(' ')
+const reveils=[0,1,2,3].map(i=>{
+  const garde=()=>{const r=etat.rev[i];envoyer({c:'reveil',i,on:!!r[0],h:r[1],m:r[2],jours:r[3],duree:r[4]});maj()}
+  const lu=el('span',{className:'t-text-swap'}),resumeTxt=el('span',{className:'t-text-swap'})
+  const champ=el('input',{type:'time',ariaLabel:'Heure du réveil '+(i+1),onchange(){if(!this.value)return;const m=minutes(this.value),r=etat.rev[i];r[1]=m/60|0;r[2]=m%60;r[0]=1;garde()}})
+  const inter=el('input',{type:'checkbox',className:'inter',ariaLabel:'Réveil '+(i+1),onchange(){etat.rev[i][0]=+this.checked;garde()}})
+  const jours=JOURS.map((n,j)=>el('button',{textContent:'LMMJVSD'[j],ariaLabel:n,onclick(){etat.rev[i][3]^=1<<j;garde()}}))
+  const seg=el('div'),duree=glisse(seg,DUREES.map(d=>({nom:d+''})),k=>{etat.rev[i][4]=DUREES[k];garde()})
+  const detail=el('button',{className:'detail',ariaExpanded:'false',onclick(){this.ariaExpanded=bloc.classList.toggle('ouvert')+''}},resumeTxt,ico('bas'))
+  const bloc=el('div',{className:'bloc reveil'},
+    el('div',{className:'ligne'},el('label',{className:'heure'},lu,champ),detail,inter),
+    el('div',{className:'pli'},el('div',{},el('div',{className:'jours'},...jours),el('div',{className:'duree fin'},ico('reveil'),seg,'min'))))
+  $('reveils').append(bloc)
+  function maj(){
+    const r=etat.rev[i];if(!r)return
+    const t=heure(r[1]*60+r[2]);texte(lu,t);champ.value=t;inter.checked=!!r[0];bloc.classList.toggle('non',!r[0]);texte(resumeTxt,resume(r[3]))
+    jours.forEach((b,j)=>{const v=k=>k>=0&&k<7&&!!(r[3]>>k&1);b.setAttribute('aria-pressed',v(j));b.classList.toggle('g',v(j)&&v(j-1));b.classList.toggle('d',v(j)&&v(j+1))})
+    duree(DUREES.indexOf(r[4]))
+  }
+  return maj
+})
+$('demo').onclick=()=>{
+  const b=$('demo');if(b.classList.contains('joue'))return
+  envoyer({c:'demo'});b.classList.add('joue');texte(b.lastElementChild,'Lever du soleil')
+  setTimeout(()=>{b.classList.remove('joue');texte(b.lastElementChild,'Aperçu')},20000)
+}
+$('stop').onclick=()=>envoyer({c:'stop'})
+$('pause').onclick=()=>envoyer({c:'pause'})
+
+// Notifications
+const RACCOURCIS=[0xff0000,0xffc400,0x25d366,0x2f7bff,0xa040ff,0xff2d87]
+const DEFAUTS={'com.whatsapp':0x25d366,'com.google.android.youtube':0xff0000,'com.google.android.gm':0x2f7bff,'com.instagram.android':0xff2d87,'com.discord':0x5865f2,'com.google.android.apps.messaging':0x00d5c8}
+reglages.applis.appel??={on:true,rgb:0xffffff}
+function ligne(a){
+  const r=reglages.applis[a.id]||{on:false,rgb:DEFAUTS[a.id]??0xffffff}
+  const image=()=>a.tracee?ico(a.tracee):a.icone?el('img',{src:a.icone,alt:''}):''
+  const puce=el('button',{className:'puce',ariaLabel:'Couleur de '+a.nom,onclick(){
+    choisirCouleur(puce,[image(),a.nom],r.rgb,RACCOURCIS,c=>{r.rgb=c;reglages.applis[a.id]=r;puce.style.setProperty('--p',hex(c));garder()},c=>envoyer({c:'notif',rgb:c,appel:false,rappel:false}))}},el('i'))
+  puce.style.setProperty('--p',hex(r.rgb))
+  const l=el('div',{className:'ligne'+(r.on?'':' non')},image(),el('b',{textContent:a.nom}),puce,
+    el('input',{type:'checkbox',className:'inter',checked:r.on,ariaLabel:a.nom,onchange(){r.on=this.checked;reglages.applis[a.id]=r;l.classList.toggle('non',!r.on);garder()}}))
+  l.nom=a.nom.toLowerCase();return l
+}
+function majApplis(liste){
+  for(const a of liste)if(DEFAUTS[a.id]!=null)reglages.applis[a.id]??={on:true,rgb:DEFAUTS[a.id]}
+  garder()
+  const actif=a=>+!!reglages.applis[a.id]?.on
+  $('applis').replaceChildren(...liste.sort((a,b)=>actif(b)-actif(a)||a.nom.localeCompare(b.nom)).map(ligne))
+}
+$('filtre').oninput=e=>{const q=e.target.value.toLowerCase();$('cherche').classList.toggle('plein',!!q);for(const l of $('applis').children)l.hidden=!l.nom.includes(q)}
+$('rappel').checked=reglages.rappel
+$('rappel').onchange=e=>{reglages.rappel=e.target.checked;garder()}
+$('acces').onclick=()=>P.ouvrirAcces()
+$('appels').append(ligne({id:'appel',nom:'Appels',tracee:'tel'}))
+
+// Réglages
+function nuit(){
+  if(!$('nuitDe').value||!$('nuitA').value)return
+  etat.nuit=[+$('nuitOn').checked,minutes($('nuitDe').value),minutes($('nuitA').value)];dessinerNuit()
+  envoyer({c:'nuit',on:!!etat.nuit[0],de:etat.nuit[1],a:etat.nuit[2]})
+}
+function dessinerNuit(){
+  const[on,de,a]=etat.nuit
+  $('nuitOn').checked=!!on;$('nuitBloc').classList.toggle('ouvert',!!on);$('nuitDe').value=heure(de);$('nuitA').value=heure(a);$('deTxt').textContent=heure(de);$('aTxt').textContent=heure(a)
+}
+for(const i of['nuitOn','nuitDe','nuitA'])$(i).onchange=nuit
+$('wifiLigne').onclick=()=>{$('wifiLigne').ariaExpanded=$('wifiBloc').classList.toggle('ouvert')+''}
+$('wifiOk').onclick=()=>{
+  const b=$('wifiOk');let essais=0
+  envoyer({c:'wifi',ssid:$('ssid').value.trim(),pass:$('pass').value});phase(b,'attente','Connexion…')
+  const suivi=setInterval(()=>{
+    envoyer({c:'etat'})
+    if(++essais<2||!etat.wifi&&essais<8)return
+    clearInterval(suivi)
+    if(etat.wifi){$('pass').value='';phase(b,'ok','Connecté')}else phase(b,'','Échec, vérifie le mot de passe')
+    setTimeout(()=>phase(b,'','Enregistrer'),2500)
+  },2000)
+}
+
+// Mise à jour de l'appli
+let majNom=''
+function majDispo(nom){majNom=nom;$('majBloc').hidden=false;phase($('majOk'),'','Installer la version '+nom)}
+function majEtat(e){if(!majNom)return;phase($('majOk'),'',e=='echec'?'Échec, réessayer':'Installer la version '+majNom)}
+$('majOk').onclick=()=>{phase($('majOk'),'attente','Téléchargement…');P.installerMaj()}
+$('version').textContent=P.version()
+
+// Liaison
+$('btnCx').onclick=()=>P.connecter()
+function majLien(){
+  const s=P.statut(),lie=s=='connectee'
+  texte($('statut'),{aucune:'Aucune lampe',recherche:'Recherche…',introuvable:'Lampe introuvable',connexion:'Lampe hors de portée',connectee:'Connectée'}[s])
+  $('bandeau').classList.toggle('replie',lie);$('btnCx').hidden=lie||s=='recherche'
+  $('acces').hidden=P.acces()
+  $('claque').checked=P.claque();$('claqueBloc').classList.toggle('ouvert',P.claque())
+  const brut=P.etat();if(!brut)return
+  const n=JSON.parse(brut)
+  if(Date.now()-toucheA<700)for(const k of['on','rgb','lum','mode','sep','led'])n[k]=etat[k]
+  n.led??=etat.led // lampe pas encore à jour
+  const avant=etat.dodo;etat=n
+  dessinerLampe();reveils.forEach(f=>f());dessinerNuit()
+  if(avant!=n.dodo||!$('dodo').hasChildNodes())$('dodo').replaceChildren(n.dodo?n.dodo+'':ico('lune'))
+  $('enReveil').hidden=n.actif<0||!lie
+  texte($('wifiEtat'),n.wifi?'Connecté':'')
+}
+$('dodo').append(ico('lune'))
+aller(0);dessinerLampe();majLien();requestAnimationFrame(direct);P.chargerApplis()
+setInterval(()=>{if(etat.dodo&&!document.hidden)envoyer({c:'etat'})},30000)
+</script>
+</body>
+</html>

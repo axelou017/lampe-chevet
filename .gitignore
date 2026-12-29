@@ -1,0 +1,10 @@
+appli/.gradle/
+appli/build/
+appli/app/build/
+appli/local.properties
+sortie/
+Lampe.apk
+*.keystore
+*.jks
+*.blend1
+concepts/
