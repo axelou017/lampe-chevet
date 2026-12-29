@@ -30,10 +30,11 @@ Les fichiers sont dans `boitier`. Pose-les tels quels, sans support, en couches 
 
 | Pièce | Couleur | Remarque |
 |---|---|---|
-| `diffuseur.stl` | blanc | remplissage 100 % |
+| `diffuseur.stl` | blanc | 0,6 mm d'épaisseur là où passe la lumière, remplissage 100 % |
 | `coque.stl` | au choix | |
 | `couvercle.stl` | au choix | |
 | `socle.stl` | au choix | |
+| `cache.stl` | au choix, en TPU | bouche le jour autour de la prise USB |
 
 Commence par le diffuseur et la coque : tu pourras vérifier la lumière avant d'imprimer le reste.
 
@@ -44,6 +45,8 @@ Commence par le diffuseur et la coque : tu pourras vérifier la lumière avant d
 3. Pose la coque dans le creux du couvercle, fils dans le trou.
 4. Mets un bout de double-face sur le support du socle. Pose la carte dessus, prise USB dans le trou arrière, 5V du côté des fils. La paroi et la butée la bloquent quand tu branches et débranches.
 5. Pose le couvercle, puis le diffuseur, tenu par deux petits points de colle.
+
+6. Enfile le cache en TPU sur la fiche USB-C, puis pousse-le dans le trou du socle.
 
 Alimente la lampe avec un chargeur USB de 1 A ou plus.
 
@@ -73,11 +76,49 @@ Onglet Lampe, ouvre « Avancé ». Les trois jauges montrent les trois LED en di
 
 La respiration et la bougie gardent tes couleurs. L'arc-en-ciel et l'océan ont les leurs, seule l'intensité de chaque LED compte. Si la lumière 1 est à droite sur ta lampe, le ruban est collé dans l'autre sens.
 
-## 8. Mises à jour
+## 8. Réaction au son
 
-- **Appli** : elle cherche une nouvelle version à l'ouverture. Un bouton apparaît en haut, touche-le pour installer. La première fois, Android demande d'autoriser Lampe à installer des applis : accepte, reviens dans l'appli et retouche le bouton. Après une mise à jour, rouvre l'appli pour relancer le claquement de doigts.
+Quand le téléphone joue de la musique ou une vidéo, la lampe allumée suit le son. En pause, elle revient à sa lumière normale. Éteinte, elle reste éteinte.
+
+Dans l'onglet Lampe, « Réaction au son » : l'interrupteur coupe la fonction, le curseur règle la force, et les 3 LED bougent ensemble ou séparément (gauche les graves, haut les voix, droite les aigus).
+
+L'appli lit le son directement dans le téléphone, donc aussi au casque. Android exige l'autorisation du micro pour cela. Si le téléphone bloque cette lecture, l'appli écoute le haut-parleur avec le micro. Rien n'est enregistré ni envoyé.
+
+La lampe doit avoir la version 1.6 ou plus.
+
+## 9. Mises à jour
+
+- **Appli** : elle cherche une nouvelle version à l'ouverture. Un bouton apparaît en haut, touche-le.
+  - Si seul l'écran change (versions du type 1.6.1), il se remplace sur place, l'appli reste ouverte.
+  - Sinon (1.7, 1.8...), Android ferme l'appli quelques secondes, puis une notification permet de la rouvrir. À partir d'Android 12, il n'y a normalement pas de fenêtre d'installation. La toute première fois, Android demande d'autoriser Lampe à installer des applis.
+  - Après cette deuxième sorte de mise à jour, ou un redémarrage du téléphone, ouvre l'appli une fois pour relancer le claquement et la réaction au son.
 - **Lampe** : elle vérifie une fois par jour et s'installe seule quand elle est éteinte. Il lui faut le Wi-Fi. Si la nouvelle version ne démarre pas, elle reprend l'ancienne.
 
-Pour publier une version : augmente `VERSION` dans `lampe_carte.ino`, `versionCode` et `versionName` dans `appli/app/build.gradle`, enregistre dans git, puis lance `bash publier.sh`.
+Pour publier un changement d'écran seul (`index.html`) : passe `versionName` à 1.6.1, sans toucher aux autres numéros, enregistre dans git, puis lance `bash publier.sh`.
+
+Pour publier une version complète : augmente `VERSION` dans `lampe_carte.ino`, `versionCode` et `versionName` dans `appli/app/build.gradle`, enregistre dans git, puis lance `bash publier.sh`.
 
 L'appli est signée avec la clé `.android/debug.keystore` de ton dossier utilisateur. Garde une copie de ce fichier en lieu sûr : sans lui, il faudrait désinstaller l'appli pour la mettre à jour. Ne le mets jamais sur GitHub.
+
+## 10. La lampe crâne
+
+Mêmes composants, même câblage, même programme, même appli. Dans l'appli : Réglages, « Ma lampe », choisis le crâne.
+
+Les fichiers sont dans `boitier_crane`. Taille montée : 109 x 108 x 115 mm.
+
+| Pièce | Couleur | Remarque |
+|---|---|---|
+| `crane.stl` | blanc, PLA | supports arborescents, y compris à l'intérieur ; parois « Arachne », couches de 0,16 ou 0,2 mm |
+| `socle.stl` | brun | sans support |
+| `couvercle.stl` | brun | sans support, il porte l'arche des LED |
+| `../boitier/cache.stl` | brun, en TPU | le même que pour l'autre lampe |
+
+Le mur du crâne fait 0,6 mm : dans l'aperçu du logiciel, vérifie qu'il est continu avant de lancer. Les supports intérieurs se retirent par l'ouverture du cou, doucement.
+
+1. Colle le ruban sur l'arche du couvercle, une LED à gauche, une en haut, une à droite. Descends les fils le long du pilier et passe-les dans le trou du couvercle **avant de les souder à la carte** : une fois soudée, la carte ne passe plus par le trou.
+2. Soude les fils à la carte (section 2). Fixe la carte dans le socle comme sur l'autre lampe, puis pose le couvercle.
+3. Descends le crâne sur l'arche, le côté plat du cou vers l'arrière. Il se centre sur la collerette.
+
+**Première connexion** : branche une seule lampe à la fois, l'appli prend la première qu'elle trouve et la garde en mémoire.
+
+Pour modifier le modèle : `bash boitier_crane/lancer.sh 1`.

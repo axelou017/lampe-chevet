@@ -54,6 +54,8 @@ nav.glisse>button[aria-pressed=true]{flex-grow:2}
 nav span{max-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:15px;transition:max-width .45s var(--doucement),opacity .25s,margin .45s var(--doucement)}
 nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
 
+#majOk{background:linear-gradient(90deg,var(--c) var(--p,0%),var(--texte) var(--p,0%))}
+
 /* Liaison */
 #bandeau{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--doucement),opacity .3s}
 #bandeau.replie{grid-template-rows:0fr;opacity:0}
@@ -152,6 +154,12 @@ nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
 .non .puce{transform:scale(0);opacity:0;pointer-events:none;visibility:hidden}
 
 /* Claquement */
+.curseur{position:relative;height:58px;border-radius:29px;background:var(--haut);overflow:hidden;margin-bottom:10px;cursor:pointer;touch-action:pan-y;display:flex;align-items:center;justify-content:space-between;padding:0 18px;color:#fff;transition:transform .5s var(--ressort)}
+.curseur.tenu{transform:scale(1.03)}
+.curseur i{position:absolute;inset:0;border-radius:29px;background:var(--texte);transform-origin:0 50%;transition:right .5s var(--ressort)}
+.curseur.tenu i{transition:right .1s linear}
+.curseur svg{position:relative;mix-blend-mode:difference}
+#sonIco svg{scale:calc(1 + .35*var(--son,0))}
 #claqueIco{position:relative}
 #claqueIco.recu svg{animation:claque .5s var(--ressort)}
 #claqueIco.recu::before,#claqueIco.recu::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c);animation:onde .8s var(--doucement) forwards}
@@ -218,7 +226,11 @@ dialog.la::backdrop{opacity:.65}
   </div>
   <div class="bloc" id="claqueBloc">
     <div class="ligne"><span id="claqueIco"></span><b>Claquement de doigts</b><input type="checkbox" class="inter" id="claque" aria-label="Claquement de doigts"></div>
-    <div class="pli"><div><div class="fin" id="sens"></div></div></div>
+    <div class="pli"><div><div class="fin"><div id="sens"></div></div></div></div>
+  </div>
+  <div class="bloc" id="sonBloc">
+    <div class="ligne"><span id="sonIco"></span><b>Réaction au son</b><input type="checkbox" class="inter" id="son" aria-label="Réaction au son"></div>
+    <div class="pli"><div><div class="curseur" id="sonForce" role="slider" tabindex="0" aria-label="Intensité de la réaction" aria-valuemin="1" aria-valuemax="100"><i></i></div><div class="fin"><div id="sonSep"></div></div><div class="fin" id="sonVieux" style="color:var(--doux);font-size:15px" hidden>La lampe doit d'abord se mettre à jour</div></div></div>
   </div>
 </section>
 
@@ -256,8 +268,8 @@ dialog.la::backdrop{opacity:.65}
 <script>
 const $=id=>document.getElementById(id)
 // Aperçu dans un navigateur : un faux pont remplace la lampe.
-const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},enAttente:()=>false,version:()=>'1.5',installerMaj(){},
-  etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"dodo":0,"actif":-1,"heure":true,"wifi":false}',
+const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},enAttente:()=>false,version:()=>'1.6',pret(){},installerMaj(){},son:()=>'{"on":true,"force":50,"sep":false}',activerSon(){},reglerSon(){},
+  etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"dodo":0,"actif":-1,"heure":true,"wifi":false,"v":7}',
   chargerApplis(){majApplis([['com.whatsapp','WhatsApp'],['com.google.android.gm','Gmail'],['com.discord','Discord'],['com.instagram.android','Instagram'],['a','Agenda'],['b','Spotify'],['c','Vinted']].map(([id,nom])=>({id,nom,icone:''})))}}
 const envoyer=o=>P.envoyer(JSON.stringify(o))
 const hex=n=>'#'+n.toString(16).padStart(6,'0')
@@ -278,6 +290,8 @@ const TRACES={
   bougie:'<path d="M12 3c4 4.5 5.5 7 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 11 8 9.500 9 8c.6 1.500 1.300 2 2 2.200C11.700 8 12 5.500 12 3z"/>',
   arc:'<path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M11 18a1 1 0 0 1 2 0"/>',
   ocean:'<path d="M3 8c3-3 6 3 9 0s6 3 9 0"/><path d="M3 13c3-3 6 3 9 0s6 3 9 0"/><path d="M3 18c3-3 6 3 9 0s6 3 9 0"/>',
+  son:'<path d="M9 17.500V6l10-2v11.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/>',
+  sonBas:'<path d="M12 9.500v5"/><path d="M7 11.500v1"/><path d="M17 11.500v1"/>',sonHaut:'<path d="M12 4v16"/><path d="M7 8.500v7"/><path d="M17 8.500v7"/><path d="M2.500 11v2"/><path d="M21.500 11v2"/>',
   maj:'<path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/>',
   avance:'<rect x="3.5" y="5" width="4.500" height="14" rx="2.250"/><rect x="9.750" y="5" width="4.500" height="14" rx="2.250"/><rect x="16" y="5" width="4.500" height="14" rx="2.250"/>',
   claque:'<path d="M3 12h2.500l2-5 3.500 12 3-15 2.500 8H21"/>',
@@ -288,7 +302,7 @@ const TRACES={
   bas:'<path d="M6 9.500l6 6 6-6"/>',ok:'<path d="M5 12.500l4.500 4.500L19 7.500"/>',lance:'<path d="M8 5.500l10 6.500-10 6.500z"/>',tourne:'<path d="M12 3.500a8.500 8.500 0 1 1-8.500 8.500"/>'}
 const ico=n=>{const t=el('template',{innerHTML:`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${TRACES[n]}</svg>`}).content.firstChild;for(const p of t.children)p.setAttribute('pathLength',1);return t}
 const tracer=(e,n)=>{e.querySelector('svg')?.remove();e.prepend(ico(n));e.classList.remove('dessine');void e.offsetWidth;e.classList.add('dessine')}
-for(const[e,n]of[['avanceIco','avance'],['claqueIco','claque'],['rappelIco','rappel'],['nuitIco','lune'],['wifiIco','wifi'],['apercuIco','fixe'],['versionIco','maj'],['cherche','loupe'],['marche','marche']])$(e).prepend(ico(n))
+for(const[e,n]of[['avanceIco','avance'],['claqueIco','claque'],['sonIco','son'],['rappelIco','rappel'],['nuitIco','lune'],['wifiIco','wifi'],['apercuIco','fixe'],['versionIco','maj'],['cherche','loupe'],['marche','marche']])$(e).prepend(ico(n))
 $('demo').insertBefore(ico('lance'),$('demo').lastElementChild)
 
 // Textes : sortie vers le haut, entrée par le bas
@@ -448,6 +462,10 @@ $('avanceLigne').append(ico('bas'))
 $('avanceLigne').onclick=()=>{$('avanceLigne').ariaExpanded=$('avance').classList.toggle('ouvert')+''}
 $('reunir').onclick=()=>lampe({sep:false})
 
+// Réaction au son : niveaux reçus du téléphone environ 25 fois par seconde
+let sonNiv=[0,0,0],sonFort=0,sonVu=0
+function sonRecu(n,force){sonNiv=n.map(x=>x/100);sonFort=force/100;sonVu=Date.now();if(!calme&&!page)$('sonIco').style.setProperty('--son',Math.max(...sonNiv))}
+
 // Rendu en direct : mêmes formules que lampe_carte/effets.h
 const melange=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
 function hasard(n,g){let x=Math.imul(n^Math.imul(g,0x9E3779B1),0x85EBCA6B);x^=x>>>13;x=Math.imul(x,0xC2B2AE35);return((x^x>>>16)>>>0)/4294967296}
@@ -468,15 +486,18 @@ const versLab=c=>{
 }
 const degrade=cs=>{const labs=cs.map(versLab);return PARTS.map(w=>`oklab(${[0,1,2].map(k=>(w[0]*labs[0][k]+w[1]*labs[1][k]+w[2]*labs[2][k]).toFixed(4)).join(' ')})`)}
 const arrets=PARTS.map((_,n)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','stop');s.setAttribute('offset',n/PAS);$('lueurs').append(s);return s})
-const vu=[[0,0,0],[0,0,0],[0,0,0]],bouton=vu.map(()=>[0,0,0]);let avantMs=0
+const vu=[[0,0,0],[0,0,0],[0,0,0]],fondu=vu.map(()=>[0,0,0]),gain=[1,1,1],bouton=vu.map(()=>[0,0,0]);let avantMs=0
 const change=(o,cle)=>o.cle!=cle&&(o.cle=cle,true)
 function direct(ms){
   requestAnimationFrame(direct)
   if(page)return
-  const part=1-Math.exp(-(ms-avantMs)/120),t=calme?0:Math.floor(ms);avantMs=ms
+  const pas=ms-avantMs,part=1-Math.exp(-pas/120),t=calme?0:Math.floor(ms);avantMs=ms
   couleurs().forEach((rgb,i)=>{
     const cible=etat.on?effet(etat.mode,t,i,[rgb>>16,rgb>>8&255,rgb&255].map(x=>x/255)).map(x=>x*(etat.sep?etat.led[i][1]/100:1)):[0,0,0]
-    vu[i]=melange(vu[i],cible,part)
+    fondu[i]=melange(fondu[i],cible,part)
+    const but=Date.now()-sonVu<600?1-.92*sonFort*(1-sonNiv[i]):1
+    gain[i]+=(but-gain[i])*(1-Math.exp(-pas/(but>gain[i]?25:170)))
+    vu[i]=fondu[i].map(x=>x*gain[i])
     const c=`rgb(${vu[i].map(x=>Math.round(x*255))})`
     if(change(leds[i],c))leds[i].style.setProperty('--l',c)
   })
@@ -497,6 +518,24 @@ const sens=glisse($('sens'),['Faible','Normale','Forte'].map(nom=>({nom})),i=>{P
 sens(P.sens())
 $('claque').onchange=e=>{$('claqueBloc').classList.toggle('ouvert',e.target.checked);P.activerClaque(e.target.checked)}
 function claquementRecu(){const e=$('claqueIco');e.classList.remove('recu');void e.offsetWidth;e.classList.add('recu')}
+
+// Réaction au son
+const son=JSON.parse(P.son()),garderSon=()=>P.reglerSon(son.force,son.sep)
+const sonSep=glisse($('sonSep'),['Ensemble','Graves, voix, aigus'].map(nom=>({nom})),i=>{son.sep=!!i;sonSep(i);garderSon()})
+sonSep(+son.sep)
+$('sonForce').append(ico('sonBas'),ico('sonHaut'))
+function forceSon(v){
+  son.force=Math.max(1,Math.min(100,Math.round(v)))
+  const c=$('sonForce');c.setAttribute('aria-valuenow',son.force);c.firstElementChild.style.right=`calc(${100-son.force}% - ${(100-son.force)*.58}px)`
+}
+forceSon(son.force)
+{const c=$('sonForce'),viser=e=>{const r=c.getBoundingClientRect();forceSon((e.clientX-r.left-29)/(r.width-58)*100);garderSon()};let avant
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);c.classList.add('tenu');avant=son.force;viser(e)}
+c.onpointermove=e=>{if(c.classList.contains('tenu'))viser(e)}
+c.onpointerup=()=>c.classList.remove('tenu')
+c.onpointercancel=()=>{c.classList.remove('tenu');forceSon(avant);garderSon()} // le doigt faisait défiler la page
+c.onkeydown=e=>{const k={ArrowUp:5,ArrowRight:5,ArrowDown:-5,ArrowLeft:-5}[e.key];if(k){e.preventDefault();forceSon(son.force+k);garderSon()}}}
+$('son').onchange=e=>{$('sonBloc').classList.toggle('ouvert',e.target.checked);P.activerSon(e.target.checked)}
 
 // Réveils
 const DUREES=[10,20,30,45,60],JOURS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']
@@ -582,8 +621,9 @@ $('wifiOk').onclick=()=>{
 // Mise à jour de l'appli
 let majNom=''
 function majDispo(nom){majNom=nom;$('majBloc').hidden=false;phase($('majOk'),'','Installer la version '+nom)}
-function majEtat(e){if(!majNom)return;phase($('majOk'),'',e=='echec'?'Échec, réessayer':'Installer la version '+majNom)}
-$('majOk').onclick=()=>{phase($('majOk'),'attente','Téléchargement…');P.installerMaj()}
+function majEtat(e){if(!majNom)return;$('majOk').style.removeProperty('--p');phase($('majOk'),'',e=='echec'?'Échec, réessayer':'Installer la version '+majNom)}
+$('majOk').onclick=()=>{phase($('majOk'),'attente','Téléchargement…');P.installerMaj(majNom)}
+function majProgres(p){$('majOk').style.setProperty('--p',p+'%');if(p==100)phase($('majOk'),'attente','Installation…')}
 $('version').textContent=P.version()
 
 // Liaison
@@ -594,6 +634,7 @@ function majLien(){
   $('bandeau').classList.toggle('replie',lie);$('btnCx').hidden=lie||s=='recherche'
   $('acces').hidden=P.acces()
   $('claque').checked=P.claque();$('claqueBloc').classList.toggle('ouvert',P.claque())
+  const ecoute=JSON.parse(P.son()).on;$('son').checked=ecoute;$('sonBloc').classList.toggle('ouvert',ecoute)
   $('demo').disabled=!lie;$('reveilsAttente').hidden=!P.enAttente()
   if(!lie)$('enReveil').hidden=true
   // Tant qu'un réglage attend, la lampe renvoie encore l'ancien : il ne doit pas revenir à l'écran.
@@ -603,13 +644,14 @@ function majLien(){
   if(P.enAttente()){n.rev=etat.rev;n.nuit=etat.nuit}
   n.led??=etat.led // lampe pas encore à jour
   const avant=etat.dodo;etat=n
+  $('sonVieux').hidden=n.v>=7
   garderHoraires();dessinerLampe();reveils.forEach(f=>f());dessinerNuit()
   if(avant!=n.dodo||!$('dodo').hasChildNodes())$('dodo').replaceChildren(n.dodo?n.dodo+'':ico('lune'))
   $('enReveil').hidden=n.actif<0||!lie
   texte($('wifiEtat'),n.wifi?'Connecté':'')
 }
 $('dodo').append(ico('lune'))
-aller(0);choisirForme(reglages.forme??0);reveils.forEach(f=>f());dessinerNuit();majLien();requestAnimationFrame(direct);P.chargerApplis()
+aller(0);choisirForme(reglages.forme??0);reveils.forEach(f=>f());dessinerNuit();majLien();requestAnimationFrame(direct);P.chargerApplis();P.pret()
 setInterval(()=>{if(etat.dodo&&!document.hidden)envoyer({c:'etat'})},30000)
 </script>
 </body>

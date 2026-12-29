@@ -13,7 +13,7 @@
 #include "effets.h"
 #include "logique.h"
 
-constexpr int VERSION = 6;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
+constexpr int VERSION = 7;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
 #define DEPOT "https://github.com/axelou017/lampe-chevet/releases/latest/download/"
 
 // ---- Câblage ----
@@ -52,7 +52,7 @@ struct Reglages {
 } reg;
 
 Preferences prefs;
-QueueHandle_t file;
+QueueHandle_t file, fileSon;  // le son a sa case à lui : il ne prend jamais la place d'un réglage
 NimBLECharacteristic *carEtat;
 #if RUBAN_3_FILS
 Adafruit_NeoPixel ruban(NB_LED, PIN_DATA, (RUBAN_RGBW ? NEO_GRBW : NEO_GRB) + NEO_KHZ800);
@@ -67,6 +67,8 @@ uint32_t debutDemo = 0, debutNotif = 0;
 uint32_t debutDodo = 0, dureeDodo = 0;
 Couleur couleurNotif{};
 bool notifAppel = false, notifRappel = false;
+float son[NB_LED] = {}, forceSon = 0;   // niveaux du multimédia, 0 à 1
+uint32_t dernierSon = 0;
 
 // ---------- Outils ----------
 bool heureConnue() { return time(nullptr) > 1700000000; }
@@ -171,6 +173,12 @@ void traiter(const char *msg) {
   JsonDocument d;
   if (deserializeJson(d, msg)) return;
   String c = d["c"] | "";
+  if (c == "son") {  // 25 fois par seconde : ni sauvegarde ni réponse
+    for (int i = 0; i < NB_LED; i++) son[i] = constrain(d["n"][i] | 0, 0, 100) / 100.f;
+    forceSon = constrain(d["f"] | 0, 0, 100) / 100.f;
+    dernierSon = millis() | 1;
+    return;
+  }
   if (c == "heure") {
     long long utc = d["utc"] | 0LL;
     if (utc > 1700000000) { timeval tv{(time_t)utc, 0}; settimeofday(&tv, nullptr); }
@@ -254,7 +262,7 @@ Couleur aube(float p) {
 }
 
 void dessiner() {
-  uint32_t ms = millis();
+  uint32_t ms = millis() | 1;  // comme les heures de début, sinon l'une d'elles peut tomber 1 ms dans le futur
   float s = ms / 1000.f;
   Couleur px[NB_LED] = {};
 
@@ -278,9 +286,18 @@ void dessiner() {
   // Allumage, extinction et changements passent en fondu au lieu de sauter.
   static Couleur fondu[NB_LED] = {};
   static uint32_t avant = 0;
-  float part = 1 - expf(-(float)(ms - avant) / 120);
+  float pas = ms - avant, part = 1 - expf(-pas / 120);
   avant = ms;
   for (int i = 0; i < NB_LED; i++) px[i] = fondu[i] = melange(fondu[i], px[i], part);
+
+  // Réaction au son : après le fondu, qui l'adoucirait trop. Sans nouvelle du téléphone, la lumière revient à la normale.
+  static float gain[NB_LED] = {1, 1, 1};
+  bool suit = dernierSon && ms - dernierSon < 600 && !debutDemo && reveilActif < 0;
+  if (!suit && ms - dernierSon >= 600) dernierSon = 0;
+  for (int i = 0; i < NB_LED; i++) {
+    gain[i] = suivreSon(gain[i], suit ? reaction(son[i], forceSon) : 1, pas);
+    px[i] = fois(px[i], gain[i]);
+  }
 
   if (debutNotif) {
     uint32_t e = ms - debutNotif;
@@ -321,7 +338,8 @@ struct Commande : NimBLECharacteristicCallbacks {
     if (v.size() >= TAILLE_MSG) return;
     char m[TAILLE_MSG] = {};
     memcpy(m, v.data(), v.size());
-    xQueueSend(file, m, 0);  // traité dans loop() : le Bluetooth tourne sur une autre tâche
+    if (strstr(m, "\"c\":\"son\"")) xQueueOverwrite(fileSon, m);
+    else xQueueSend(file, m, 0);  // traité dans loop() : le Bluetooth tourne sur une autre tâche
   }
 } commande;
 
@@ -405,6 +423,7 @@ void setup() {
   prefs.begin("lampe");
   charger();
   file = xQueueCreate(8, TAILLE_MSG);
+  fileSon = xQueueCreate(1, TAILLE_MSG);
   demarrerBluetooth();
   demarrerWifi();
   publierEtat();
@@ -415,6 +434,7 @@ void loop() {
   static char msg[TAILLE_MSG];
   static uint32_t seconde = 0;
   while (xQueueReceive(file, msg, 0)) traiter(msg);
+  if (xQueueReceive(fileSon, msg, 0)) traiter(msg);
   lireBouton();
   if (millis() - seconde >= 1000) { seconde = millis(); verifierReveils(); verifierMaj(); }
   if (aSauver && millis() - aSauver > 2000) sauver();  // évite d'user la mémoire quand on bouge un curseur

@@ -28,24 +28,52 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(0xFF0A0A0A);
         web.getSettings().setJavaScriptEnabled(true);
         web.addJavascriptInterface(new Pont(), "Pont");
-        web.loadUrl("file:///android_asset/index.html");
+        charger();
         setContentView(web);
         if (!lien.autorise()) requestPermissions(Lien.permissions(), 1);
     }
 
-    @Override protected void onResume() { super.onResume(); lien.ecouteur = this::rafraichir; lien.demarrer(); Oreille.surClaquement = () -> js("window.claquementRecu&&claquementRecu()"); if (Oreille.active == null) Oreille.appliquer(this); Maj.echec = () -> js("majEtat('echec')"); chercherMaj(); rafraichir(); }
-    @Override protected void onPause() { lien.ecouteur = null; Oreille.surClaquement = null; super.onPause(); }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override protected void onResume() { super.onResume(); lien.ecouteur = this::rafraichir; lien.demarrer(); Oreille.surClaquement = () -> js("window.claquementRecu&&claquementRecu()"); Oreille.surSon = (n, force) -> js("window.sonRecu&&sonRecu(" + Arrays.toString(n) + "," + force + ")"); demanderMicro(); Oreille.appliquer(this); Maj.visible = true; Maj.confirmer(this); Maj.echec = () -> js("majEtat('echec')"); chercherMaj(); rafraichir(); }
+    @Override protected void onPause() { lien.ecouteur = null; Oreille.surClaquement = null; Oreille.surSon = null; Maj.visible = false; super.onPause(); }
+    @Override protected void onDestroy() { Maj.echec = null; web.destroy(); super.onDestroy(); }
     @Override public void onRequestPermissionsResult(int q, String[] p, int[] r) {
+        if (q == 3) { installerApk(); return; }
         if (q == 2) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) reglerClaque(false);
+            if (!Oreille.micro(this)) prefs().edit().putBoolean("claque", false).putBoolean("son", false).apply();
             Oreille.appliquer(this);
         } else if (lien.autorise() && lien.statut.equals("aucune")) chercher();
         rafraichir();
     }
-    private void reglerClaque(boolean on) { getSharedPreferences("lampe", MODE_PRIVATE).edit().putBoolean("claque", on).apply(); }
+    private SharedPreferences prefs() { return getSharedPreferences("lampe", MODE_PRIVATE); }
 
-    private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
+    /** La réaction au son est active d'office : l'autorisation est demandée une fois, après celle du Bluetooth. */
+    private void demanderMicro() {
+        if (!lien.autorise() || Oreille.micro(this) || !prefs().getBoolean("son", true) || prefs().getBoolean("sonDemande", false)) return;
+        prefs().edit().putBoolean("sonDemande", true).apply();
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 2);
+    }
+
+    private void reglerEcoute(String nom, boolean on) {
+        runOnUiThread(() -> {
+            prefs().edit().putBoolean(nom, on).apply();
+            if (on && !Oreille.micro(this)) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 2);
+            else Oreille.appliquer(this);
+        });
+    }
+
+    private void progres(int p) { js("majProgres(" + p + ")"); }
+    private void installerApk() {
+        new Thread(() -> { try { Maj.installer(this, this::progres); } catch (Exception e) { js("majEtat('echec')"); } }).start();
+    }
+
+    private void charger() {
+        if (isDestroyed()) return;
+        String page = Maj.page(this);
+        if (page == null) web.loadUrl("file:///android_asset/index.html");
+        else web.loadDataWithBaseURL("file:///android_asset/", page, "text/html", "utf-8", null);
+    }
+
+    private void js(String code) { runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(code, null); }); }
     private void rafraichir() { js("window.majLien&&majLien()"); }
 
     private long majVue;
@@ -89,28 +117,40 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean enAttente() { return lien.enAttente(); }
         @JavascriptInterface public String version() {
-            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
-            catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
+            return Maj.version(MainActivity.this);
         }
-        @JavascriptInterface public void installerMaj() {
+        @JavascriptInterface public void pret() { Maj.pagePrete(MainActivity.this); }
+        @JavascriptInterface public void installerMaj(String nom) {
+            if (Maj.ecran) {
+                new Thread(() -> {
+                    try { Maj.changerEcran(MainActivity.this, nom, MainActivity.this::progres); runOnUiThread(MainActivity.this::charger); }
+                    catch (Exception e) { js("majEtat('echec')"); }
+                }).start();
+                return;
+            }
             if (!getPackageManager().canRequestPackageInstalls()) {
                 js("majEtat('')");
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + getPackageName())));
                 return;
             }
-            new Thread(() -> { try { Maj.installer(MainActivity.this); } catch (Exception e) { js("majEtat('echec')"); } }).start();
+            // La notification qui rouvre l'appli a besoin de cette autorisation. Refusée, l'installation a lieu quand même.
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3));
+            else installerApk();
         }
 
         @JavascriptInterface public boolean claque() { return getSharedPreferences("lampe", MODE_PRIVATE).getBoolean("claque", false); }
         @JavascriptInterface public int sens() { return getSharedPreferences("lampe", MODE_PRIVATE).getInt("sens", 1); }
         @JavascriptInterface public void reglerSens(int s) { getSharedPreferences("lampe", MODE_PRIVATE).edit().putInt("sens", Math.max(0, Math.min(2, s))).apply(); }
         @JavascriptInterface public void activerClaque(boolean on) {
-            runOnUiThread(() -> {
-                reglerClaque(on);
-                if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 2);
-                else Oreille.appliquer(MainActivity.this);
-            });
+            reglerEcoute("claque", on);
+        }
+        @JavascriptInterface public String son() {
+            return "{\"on\":" + prefs().getBoolean("son", true) + ",\"force\":" + prefs().getInt("sonForce", 50) + ",\"sep\":" + prefs().getBoolean("sonSep", false) + "}";
+        }
+        @JavascriptInterface public void activerSon(boolean on) { reglerEcoute("son", on); }
+        @JavascriptInterface public void reglerSon(int force, boolean sep) {
+            prefs().edit().putInt("sonForce", Math.max(1, Math.min(100, force))).putBoolean("sonSep", sep).apply();
         }
 
         @JavascriptInterface public void chargerApplis() {

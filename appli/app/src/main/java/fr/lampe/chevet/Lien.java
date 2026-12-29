@@ -35,7 +35,8 @@ final class Lien {
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic commande;
     private String enVol;  // commande en cours d'écriture
-    private boolean occupe, recherche;
+    private boolean occupe, recherche, rapide;
+    private int versionLampe;
     String statut = "aucune";  // aucune, recherche, introuvable, connexion, connectee
     String etat = "";
     Ecouteur ecouteur;
@@ -122,7 +123,8 @@ final class Lien {
         if (gatt != null) { gatt.disconnect(); gatt.close(); }
         gatt = null;
         commande = null;
-        occupe = false;
+        occupe = rapide = false;
+        versionLampe = 0;
         attente.clear();
         etat = "";  // la lampe renvoie son état à la connexion, l'ancien écraserait les réglages faits entre-temps
         statut(s);
@@ -153,6 +155,23 @@ final class Lien {
             suivant();
         });
     }
+
+    /** Niveaux du son, environ 25 fois par seconde. Une lampe d'avant la version 7 répondrait à chaque message pour rien. */
+    void son(int[] n, int force) {
+        fil.post(() -> {
+            if (commande == null || versionLampe < 7) return;
+            if (!rapide) { rapide = true; gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH); }
+            fil.removeCallbacks(ralentir);
+            fil.postDelayed(ralentir, 5000);
+            attente.removeIf(x -> x.startsWith("{\"c\":\"son\""));
+            attente.add("{\"c\":\"son\",\"n\":" + Arrays.toString(n) + ",\"f\":" + force + "}");
+            suivant();
+        });
+    }
+    private final Runnable ralentir = () -> {
+        rapide = false;
+        if (gatt != null) gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED);
+    };
 
     /** Claquement : arrête le réveil en cours, sinon allume ou éteint. */
     void basculer() {
@@ -223,7 +242,11 @@ final class Lien {
         }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             String recu = new String(c.getValue(), StandardCharsets.UTF_8);
-            pour(g, () -> { etat = recu; prevenir(); });
+            pour(g, () -> {
+                etat = recu;
+                try { versionLampe = new org.json.JSONObject(recu).optInt("v"); } catch (org.json.JSONException tronque) { /* garde l'ancienne */ }
+                prevenir();
+            });
         }
     };
 }

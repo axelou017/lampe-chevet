@@ -27,6 +27,12 @@ inline float bruit(uint32_t ms, uint32_t pas, uint32_t graine) {
   return a + (hasard(n + 1, graine) - a) * f * f * (3 - 2 * f);
 }
 
+// Réaction au son. niveau et force de 0 à 1 : les temps forts gardent l'intensité choisie, les creux descendent.
+constexpr float reaction(float niveau, float force) { return 1 - .92f * force * (1 - niveau); }
+static_assert(reaction(1, 1) == 1 && reaction(0, 0) == 1 && reaction(0, 1) > .05f && reaction(0, 1) < .1f);
+// Monte vite, redescend plus lentement : un battement se voit sans clignoter.
+inline float suivreSon(float gain, float cible, float ms) { return gain + (cible - gain) * (1 - expf(-ms / (cible > gain ? 25 : 170))); }
+
 // Couleur de la LED i à l'instant ms, avant l'intensité.
 inline Couleur effet(int mode, uint32_t ms, int i, Couleur c) {
   constexpr float PI_F = 3.14159265f;
