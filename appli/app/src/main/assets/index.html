@@ -115,6 +115,8 @@ nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
 .inter:checked::after{left:28px;right:4px;background:#0a0a0a;transition:right .2s var(--doucement),left .45s var(--ressort),background .3s}
 
 /* Réveils */
+#reveilsAttente{color:var(--doux);font-size:15px;margin:-8px 0 12px}
+#demo:disabled{opacity:.4}
 .heure{position:relative;font-size:54px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;transition:opacity .3s}
 .heure input,.petite input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .heure input::-webkit-calendar-picker-indicator,.petite input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
@@ -220,6 +222,7 @@ dialog.la::backdrop{opacity:.65}
 
 <section>
   <div class="tete"><h1>Réveils</h1><button class="pil" id="demo"><i></i><span class="t-text-swap">Aperçu</span></button></div>
+  <div id="reveilsAttente" hidden>Envoyés à la lampe dès qu'elle sera connectée</div>
   <div id="reveils"></div>
 </section>
 
@@ -250,7 +253,7 @@ dialog.la::backdrop{opacity:.65}
 <script>
 const $=id=>document.getElementById(id)
 // Aperçu dans un navigateur : un faux pont remplace la lampe.
-const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},version:()=>'1.3',installerMaj(){},
+const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},enAttente:()=>false,version:()=>'1.4',installerMaj(){},
   etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"dodo":0,"actif":-1,"heure":true,"wifi":false}',
   chargerApplis(){majApplis([['com.whatsapp','WhatsApp'],['com.google.android.gm','Gmail'],['com.discord','Discord'],['com.instagram.android','Instagram'],['a','Agenda'],['b','Spotify'],['c','Vinted']].map(([id,nom])=>({id,nom,icone:''})))}}
 const envoyer=o=>P.envoyer(JSON.stringify(o))
@@ -310,10 +313,13 @@ function glisse(cont,choix,agir,large){
   }
 }
 
-let etat={on:false,rgb:0xffb46b,lum:60,mode:0,sep:false,led:[[0xffb46b,100],[0xffb46b,100],[0xffb46b,100]],rev:[],nuit:[0,1320,420],dodo:0,actif:-1}
+let etat={on:false,rgb:0xffb46b,lum:60,mode:0,sep:false,led:[[0xffb46b,100],[0xffb46b,100],[0xffb46b,100]],rev:[[0,7,0,31,30],[0,9,0,96,30],[0,8,0,0,20],[0,8,0,0,20]],nuit:[0,1320,420],dodo:0,actif:-1}
 let toucheA=0
 const reglages=Object.assign({rappel:false,applis:{}},JSON.parse(P.lire()))
 const garder=()=>P.ecrire(JSON.stringify(reglages))
+// Réveils et nuit restent sur le téléphone : l'écran marche aussi sans la lampe.
+if(reglages.horaires)Object.assign(etat,reglages.horaires)
+function garderHoraires(){const h={rev:etat.rev,nuit:etat.nuit};if(JSON.stringify(h)!=JSON.stringify(reglages.horaires)){reglages.horaires=structuredClone(h);garder()}}
 
 addEventListener('keydown',()=>document.documentElement.classList.add('clavier'))
 addEventListener('pointerdown',()=>document.documentElement.classList.remove('clavier'),true)
@@ -476,7 +482,7 @@ function claquementRecu(){const e=$('claqueIco');e.classList.remove('recu');void
 const DUREES=[10,20,30,45,60],JOURS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']
 const resume=j=>({0:'Une fois',31:'Semaine',96:'Week-end',127:'Tous les jours'})[j]??JOURS.filter((_,i)=>j>>i&1).join(' ')
 const reveils=[0,1,2,3].map(i=>{
-  const garde=()=>{const r=etat.rev[i];envoyer({c:'reveil',i,on:!!r[0],h:r[1],m:r[2],jours:r[3],duree:r[4]});maj()}
+  const garde=()=>{const r=etat.rev[i];envoyer({c:'reveil',i,on:!!r[0],h:r[1],m:r[2],jours:r[3],duree:r[4]});garderHoraires();maj()}
   const lu=el('span',{className:'t-text-swap'}),resumeTxt=el('span',{className:'t-text-swap'})
   const champ=el('input',{type:'time',ariaLabel:'Heure du réveil '+(i+1),onchange(){if(!this.value)return;const m=minutes(this.value),r=etat.rev[i];r[1]=m/60|0;r[2]=m%60;r[0]=1;garde()}})
   const inter=el('input',{type:'checkbox',className:'inter',ariaLabel:'Réveil '+(i+1),onchange(){etat.rev[i][0]=+this.checked;garde()}})
@@ -533,7 +539,7 @@ $('appels').append(ligne({id:'appel',nom:'Appels',tracee:'tel'}))
 function nuit(){
   if(!$('nuitDe').value||!$('nuitA').value)return
   etat.nuit=[+$('nuitOn').checked,minutes($('nuitDe').value),minutes($('nuitA').value)];dessinerNuit()
-  envoyer({c:'nuit',on:!!etat.nuit[0],de:etat.nuit[1],a:etat.nuit[2]})
+  envoyer({c:'nuit',on:!!etat.nuit[0],de:etat.nuit[1],a:etat.nuit[2]});garderHoraires()
 }
 function dessinerNuit(){
   const[on,de,a]=etat.nuit
@@ -568,18 +574,22 @@ function majLien(){
   $('bandeau').classList.toggle('replie',lie);$('btnCx').hidden=lie||s=='recherche'
   $('acces').hidden=P.acces()
   $('claque').checked=P.claque();$('claqueBloc').classList.toggle('ouvert',P.claque())
-  const brut=P.etat();if(!brut)return
+  $('demo').disabled=!lie;$('reveilsAttente').hidden=!P.enAttente()
+  if(!lie)$('enReveil').hidden=true
+  // Tant qu'un réglage attend, la lampe renvoie encore l'ancien : il ne doit pas revenir à l'écran.
+  const brut=lie&&P.etat();if(!brut)return
   const n=JSON.parse(brut)
   if(Date.now()-toucheA<700)for(const k of['on','rgb','lum','mode','sep','led'])n[k]=etat[k]
+  if(P.enAttente()){n.rev=etat.rev;n.nuit=etat.nuit}
   n.led??=etat.led // lampe pas encore à jour
   const avant=etat.dodo;etat=n
-  dessinerLampe();reveils.forEach(f=>f());dessinerNuit()
+  garderHoraires();dessinerLampe();reveils.forEach(f=>f());dessinerNuit()
   if(avant!=n.dodo||!$('dodo').hasChildNodes())$('dodo').replaceChildren(n.dodo?n.dodo+'':ico('lune'))
   $('enReveil').hidden=n.actif<0||!lie
   texte($('wifiEtat'),n.wifi?'Connecté':'')
 }
 $('dodo').append(ico('lune'))
-aller(0);dessinerLampe();majLien();requestAnimationFrame(direct);P.chargerApplis()
+aller(0);dessinerLampe();reveils.forEach(f=>f());dessinerNuit();majLien();requestAnimationFrame(direct);P.chargerApplis()
 setInterval(()=>{if(etat.dodo&&!document.hidden)envoyer({c:'etat'})},30000)
 </script>
 </body>

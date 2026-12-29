@@ -18,7 +18,7 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:label="Lampe" android:icon="@drawable/icone" android:theme="@style/Theme" android:allowBackup="false">
+    <application android:label="Lampe" android:icon="@mipmap/icone" android:theme="@style/Theme" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|uiMode|keyboardHidden" android:windowSoftInputMode="adjustResize">
             <intent-filter>

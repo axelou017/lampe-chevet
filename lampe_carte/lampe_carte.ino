@@ -13,7 +13,7 @@
 #include "effets.h"
 #include "logique.h"
 
-constexpr int VERSION = 4;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
+constexpr int VERSION = 5;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
 #define DEPOT "https://github.com/axelou017/lampe-chevet/releases/latest/download/"
 
 // ---- Câblage ----

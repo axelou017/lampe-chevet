@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String lire() { return getSharedPreferences("lampe", MODE_PRIVATE).getString("reglages", "{}"); }
         @JavascriptInterface public void ecrire(String json) { getSharedPreferences("lampe", MODE_PRIVATE).edit().putString("reglages", json).apply(); }
 
+        @JavascriptInterface public boolean enAttente() { return lien.enAttente(); }
         @JavascriptInterface public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
             catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }

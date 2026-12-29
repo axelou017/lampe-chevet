@@ -34,6 +34,7 @@ final class Lien {
     private final ArrayDeque<String> attente = new ArrayDeque<>();
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic commande;
+    private String enVol;  // commande en cours d'écriture
     private boolean occupe, recherche;
     String statut = "aucune";  // aucune, recherche, introuvable, connexion, connectee
     String etat = "";
@@ -123,12 +124,28 @@ final class Lien {
         commande = null;
         occupe = false;
         attente.clear();
+        etat = "";  // la lampe renvoie son état à la connexion, l'ancien écraserait les réglages faits entre-temps
         statut(s);
     }
 
-    /** Envoie une commande. Sans connexion elle est perdue : une notification en retard n'a pas d'intérêt. */
+    /** Réveils et plage de nuit : gardés jusqu'à ce que la lampe les ait reçus. Renvoie null pour le reste. */
+    private static String cle(String json) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(json);
+            String c = o.optString("c");
+            return c.equals("reveil") ? "garde_reveil" + o.getInt("i") : c.equals("nuit") ? "garde_nuit" : null;
+        } catch (org.json.JSONException e) { return null; }
+    }
+    boolean enAttente() {
+        for (String k : prefs.getAll().keySet()) if (k.startsWith("garde_")) return true;
+        return false;
+    }
+
+    /** Envoie une commande. Sans connexion, seuls les réglages sont gardés : une notification en retard n'a pas d'intérêt. */
     void envoyer(String json) {
         fil.post(() -> {
+            String cle = cle(json);
+            if (cle != null) { prefs.edit().putString(cle, json).apply(); prevenir(); }
             if (commande == null) return;
             // Curseur en mouvement : seule la dernière position compte.
             if (json.contains("\"c\":\"lampe\"")) attente.removeIf(x -> x.contains("\"c\":\"lampe\""));
@@ -154,9 +171,10 @@ final class Lien {
 
     private void suivant() {
         if (occupe || commande == null || attente.isEmpty()) return;
-        commande.setValue(attente.poll().getBytes(StandardCharsets.UTF_8));
+        enVol = attente.peek();
+        commande.setValue(enVol.getBytes(StandardCharsets.UTF_8));
         occupe = gatt.writeCharacteristic(commande);
-        if (!occupe) fil.postDelayed(this::suivant, 100);
+        if (occupe) attente.poll(); else fil.postDelayed(this::suivant, 100);
     }
 
     private void pour(BluetoothGatt g, Runnable r) { fil.post(() -> { if (g == gatt) r.run(); }); }
@@ -190,10 +208,18 @@ final class Lien {
                 commande = g.getService(SERVICE).getCharacteristic(COMMANDE);
                 statut("connectee");
                 envoyer("{\"c\":\"heure\",\"utc\":" + System.currentTimeMillis() / 1000 + "}");
+                for (Map.Entry<String, ?> p : prefs.getAll().entrySet())
+                    if (p.getKey().startsWith("garde_")) envoyer((String) p.getValue());
             });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
-            pour(g, () -> { occupe = false; suivant(); });
+            pour(g, () -> {
+                occupe = false;
+                String cle = cle(enVol);
+                if (status == BluetoothGatt.GATT_SUCCESS && cle != null && enVol.equals(prefs.getString(cle, null)))
+                    prefs.edit().remove(cle).apply();  // l'écran suivra avec l'état que la lampe renvoie
+                suivant();
+            });
         }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             String recu = new String(c.getValue(), StandardCharsets.UTF_8);
