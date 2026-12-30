@@ -13,7 +13,7 @@
 #include "effets.h"
 #include "logique.h"
 
-constexpr int VERSION = 8;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
+constexpr int VERSION = 9;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
 #define DEPOT "https://github.com/axelou017/lampe-chevet/releases/latest/download/"
 
 // ---- Câblage ----
@@ -51,6 +51,8 @@ struct Reglages {
   // Nouveaux champs toujours à la fin : charger() relit ainsi les réglages d'une version plus ancienne.
   bool sep = false;  // chaque LED a sa couleur et son intensité
   Led led[NB_LED];
+  bool coucherOn = false;  // extinction tous les jours à coucherA
+  int coucherA = 23 * 60;
 } reg;
 
 Preferences prefs;
@@ -123,6 +125,7 @@ void publierEtat() {
     a.add((int)r.on); a.add(r.h); a.add(r.m); a.add(r.jours); a.add(r.duree);
   }
   d["nuit"][0] = (int)reg.nuitOn; d["nuit"][1] = reg.nuitDe; d["nuit"][2] = reg.nuitA;
+  d["coucher"][0] = (int)reg.coucherOn; d["coucher"][1] = reg.coucherA;
   d["dodo"] = dureeDodo ? (dureeDodo - min(dureeDodo, millis() - debutDodo) + 59999) / 60000 : 0;
   d["actif"] = reveilActif;
   d["heure"] = heureConnue();
@@ -170,6 +173,22 @@ void verifierReveils() {
     }
   }
   if (avant != reveilActif) publierEtat();
+}
+
+// ---------- Extinction programmée ----------
+void verifierCoucher() {
+  static int avant = -1;
+  if (!reg.coucherOn || !heureConnue()) return;
+  time_t maintenant = time(nullptr);
+  tm t; localtime_r(&maintenant, &t);
+  int minute = t.tm_hour * 60 + t.tm_min;
+  if (minute == avant) return;  // une seule fois : rallumer la lampe juste après reste possible
+  avant = minute;
+  Coucher quoi = coucher(minute, reg.coucherA);
+  if (!reg.on || quoi == RIEN) return;
+  if (quoi == ETEINDRE) { reg.on = false; dureeDodo = 0; changer(); }
+  else if (!dureeDodo) { dureeDodo = (BAISSE * 60 - t.tm_sec) * 1000UL; debutDodo = millis(); }
+  publierEtat();
 }
 
 // ---------- Annonce Bluetooth : le nom, et si la lampe attend un téléphone ----------
@@ -255,6 +274,10 @@ void traiter(const char *msg) {
     reg.nuitOn = d["on"] | false;
     reg.nuitDe = constrain(d["de"] | 1320, 0, 1439);
     reg.nuitA = constrain(d["a"] | 420, 0, 1439);
+    changer();
+  } else if (c == "coucher") {
+    reg.coucherOn = d["on"] | false;
+    reg.coucherA = constrain(d["a"] | 1380, 0, 1439);
     changer();
   } else if (c == "stop") {
     arreterReveil(false);
@@ -439,7 +462,9 @@ void verifierMaj() {
     HTTPClient http;
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setTimeout(8000);
-    if (!http.begin(client, DEPOT "version.json") || http.GET() != 200 || deserializeJson(d, http.getString())) return;
+    int code = http.begin(client, DEPOT "version.json") ? http.GET() : 0;
+    Serial.printf("maj : reponse %d, memoire libre %u\n", code, ESP.getFreeHeap());
+    if (code != 200 || deserializeJson(d, http.getString())) return;
     http.end();
   }
   attendre = 24 * 3600000UL;
@@ -447,6 +472,7 @@ void verifierMaj() {
   if (aSauver) sauver();
   httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpUpdate.update(client, DEPOT "lampe.bin");  // redémarre si tout s'est bien passé
+  Serial.printf("maj : %s\n", httpUpdate.getLastErrorString().c_str());
   attendre = 3600000;
 }
 
@@ -479,7 +505,7 @@ void loop() {
   lireUsb();
   static bool pose = false;
   if (!pose && millis() > 10000) { pose = true; prefs.putUChar("branche", 0); }
-  if (millis() - seconde >= 1000) { seconde = millis(); verifierReveils(); verifierMaj(); }
+  if (millis() - seconde >= 1000) { seconde = millis(); verifierReveils(); verifierCoucher(); verifierMaj(); }
   if (aSauver && millis() - aSauver > 2000) sauver();  // évite d'user la mémoire quand on bouge un curseur
   dessiner();
   delay(15);

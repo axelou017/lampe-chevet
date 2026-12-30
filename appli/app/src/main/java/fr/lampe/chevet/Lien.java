@@ -172,12 +172,12 @@ final class Lien {
         statut(s);
     }
 
-    /** Réveils et plage de nuit : gardés jusqu'à ce que la lampe les ait reçus. Renvoie null pour le reste. */
+    /** Réveils, plage de nuit et extinction : gardés jusqu'à ce que la lampe les ait reçus. Renvoie null pour le reste. */
     private static String cle(String json) {
         try {
             org.json.JSONObject o = new org.json.JSONObject(json);
             String c = o.optString("c");
-            return c.equals("reveil") ? "garde_reveil" + o.getInt("i") : c.equals("nuit") ? "garde_nuit" : null;
+            return c.equals("reveil") ? "garde_reveil" + o.getInt("i") : c.equals("nuit") || c.equals("coucher") ? "garde_" + c : null;
         } catch (org.json.JSONException e) { return null; }
     }
     boolean enAttente() {

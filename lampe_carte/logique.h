@@ -31,6 +31,16 @@ constexpr bool dansPlage(int maintenant, int de, int a) {
   return de <= a ? (maintenant >= de && maintenant < a) : (maintenant >= de || maintenant < a);
 }
 
+// Extinction programmée, regardée à chaque changement de minute : la lumière baisse les 10 dernières minutes, puis s'éteint à l'heure.
+constexpr int BAISSE = 10;
+enum Coucher { RIEN, BAISSER, ETEINDRE };
+constexpr Coucher coucher(int maintenant, int heure) {
+  return maintenant == heure ? ETEINDRE : maintenant == (heure + 1440 - BAISSE) % 1440 ? BAISSER : RIEN;
+}
+static_assert(coucher(23 * 60, 23 * 60) == ETEINDRE && coucher(22 * 60 + 50, 23 * 60) == BAISSER);
+static_assert(coucher(23 * 60 + 55, 5) == BAISSER && coucher(0, 0) == ETEINDRE && coucher(1430, 0) == BAISSER);
+static_assert(coucher(22 * 60 + 55, 23 * 60) == RIEN && coucher(23 * 60 + 1, 23 * 60) == RIEN);
+
 constexpr Reveil TEST_LUNDI{true, 7, 0, 0b0000001, 30};   // lundi 7h00
 constexpr Reveil TEST_MINUIT{true, 0, 10, 0b0000001, 30};  // lundi 0h10 : la montée commence dimanche soir
 static_assert(avanceeReveil(TEST_LUNDI, 6 * 3600L + 29 * 60) == -1);

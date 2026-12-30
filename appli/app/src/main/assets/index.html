@@ -111,6 +111,7 @@ nav [aria-pressed=true] span{max-width:90px;opacity:1;margin-left:8px}
 .ouvert>.pli{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .5s var(--doucement),opacity .4s .1s}
 .fin{padding-bottom:20px}
 #derniere{color:var(--doux);font-size:14px;margin:0 0 12px}
+#coucherVieux{color:var(--doux);font-size:14px;margin:0;padding-bottom:16px}
 #lampes{display:grid;gap:8px}#lampes:not(:empty){margin:10px 0 18px}#lampes .pil:disabled{background:var(--haut);color:var(--doux)}
 #nom{min-width:0;flex:0 1 60%;height:44px;border:0;background:none;color:var(--doux);text-align:right;user-select:text}
 .inter{appearance:none;width:58px;height:34px;border-radius:17px;background:var(--trait);position:relative;flex:none;margin:0;cursor:pointer;transition:background .3s}
@@ -242,6 +243,10 @@ dialog.la::backdrop{opacity:.65}
   <div class="tete"><h1>Réveils</h1><button class="pil" id="demo"><i></i><span class="t-text-swap">Aperçu</span></button></div>
   <div id="reveilsAttente" hidden>Envoyés à la lampe dès qu'elle sera connectée</div>
   <div id="reveils"></div>
+  <div class="bloc" id="coucherBloc">
+    <div class="ligne"><span id="coucherIco"></span><b>Extinction automatique</b><input type="checkbox" class="inter" id="coucherOn" aria-label="Extinction automatique"></div>
+    <div class="pli"><div><div class="ligne fin"><label class="petite"><span id="coucherTxt"></span><input type="time" id="coucherA" aria-label="Heure d'extinction"></label></div><p id="coucherVieux" hidden>Il faut la version 1.8 dans la lampe</p></div></div>
+  </div>
 </section>
 
 <section>
@@ -274,8 +279,8 @@ dialog.la::backdrop{opacity:.65}
 <script>
 const $=id=>document.getElementById(id)
 // Aperçu dans un navigateur : un faux pont remplace la lampe.
-const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},lampes:()=>'[]',choisir(){},derniereNotif:()=>JSON.stringify(['com.whatsapp',Date.now(),'envoyee']),ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},enAttente:()=>false,version:()=>'1.7',pret(){},installerMaj(){},son:()=>'{"on":true,"force":50,"sep":false}',activerSon(){},reglerSon(){},
-  etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"dodo":0,"actif":-1,"heure":true,"wifi":false,"v":8,"nom":"Lulu"}',
+const P=window.Pont||{envoyer:m=>(window.envois??=[]).push(m),statut:()=>'connectee',acces:()=>true,connecter(){},lampes:()=>'[]',choisir(){},derniereNotif:()=>JSON.stringify(['com.whatsapp',Date.now(),'envoyee']),ouvrirAcces(){},lire:()=>'{}',ecrire(){},claque:()=>false,sens:()=>1,reglerSens(){},activerClaque(){},enAttente:()=>false,version:()=>'1.8',pret(){},installerMaj(){},son:()=>'{"on":true,"force":50,"sep":false}',activerSon(){},reglerSon(){},
+  etat:()=>'{"on":true,"rgb":16757867,"lum":70,"mode":0,"sep":false,"led":[[16757867,100],[16757867,100],[16757867,100]],"rev":[[1,7,0,31,30],[0,9,30,96,30],[0,8,0,0,20],[0,8,0,0,20]],"nuit":[1,1320,420],"coucher":[1,1380],"dodo":0,"actif":-1,"heure":true,"wifi":false,"v":9,"nom":"Lulu"}',
   chargerApplis(){majApplis([['com.whatsapp','WhatsApp'],['com.google.android.gm','Gmail'],['com.discord','Discord'],['com.instagram.android','Instagram'],['a','Agenda'],['b','Spotify'],['c','Vinted']].map(([id,nom])=>({id,nom,icone:''})))}}
 const envoyer=o=>P.envoyer(JSON.stringify(o))
 const hex=n=>'#'+n.toString(16).padStart(6,'0')
@@ -309,7 +314,7 @@ const TRACES={
   bas:'<path d="M6 9.500l6 6 6-6"/>',ok:'<path d="M5 12.500l4.500 4.500L19 7.500"/>',lance:'<path d="M8 5.500l10 6.500-10 6.500z"/>',tourne:'<path d="M12 3.500a8.500 8.500 0 1 1-8.500 8.500"/>'}
 const ico=n=>{const t=el('template',{innerHTML:`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${TRACES[n]}</svg>`}).content.firstChild;for(const p of t.children)p.setAttribute('pathLength',1);return t}
 const tracer=(e,n)=>{e.querySelector('svg')?.remove();e.prepend(ico(n));e.classList.remove('dessine');void e.offsetWidth;e.classList.add('dessine')}
-for(const[e,n]of[['avanceIco','avance'],['claqueIco','claque'],['sonIco','son'],['rappelIco','rappel'],['nuitIco','lune'],['wifiIco','wifi'],['apercuIco','fixe'],['nomIco','nom'],['versionIco','maj'],['cherche','loupe'],['marche','marche']])$(e).prepend(ico(n))
+for(const[e,n]of[['avanceIco','avance'],['claqueIco','claque'],['sonIco','son'],['rappelIco','rappel'],['nuitIco','lune'],['coucherIco','lune'],['wifiIco','wifi'],['apercuIco','fixe'],['nomIco','nom'],['versionIco','maj'],['cherche','loupe'],['marche','marche']])$(e).prepend(ico(n))
 $('demo').insertBefore(ico('lance'),$('demo').lastElementChild)
 
 // Textes : sortie vers le haut, entrée par le bas
@@ -338,13 +343,13 @@ function glisse(cont,choix,agir,large){
   }
 }
 
-let etat={on:false,rgb:0xffb46b,lum:60,mode:0,sep:false,led:[[0xffb46b,100],[0xffb46b,100],[0xffb46b,100]],rev:[[0,7,0,31,30],[0,9,0,96,30],[0,8,0,0,20],[0,8,0,0,20]],nuit:[0,1320,420],dodo:0,actif:-1}
+let etat={on:false,rgb:0xffb46b,lum:60,mode:0,sep:false,led:[[0xffb46b,100],[0xffb46b,100],[0xffb46b,100]],rev:[[0,7,0,31,30],[0,9,0,96,30],[0,8,0,0,20],[0,8,0,0,20]],nuit:[0,1320,420],coucher:[0,1380],dodo:0,actif:-1}
 let toucheA=0
 const reglages=Object.assign({rappel:false,applis:{}},JSON.parse(P.lire()))
 const garder=()=>P.ecrire(JSON.stringify(reglages))
 // Réveils et nuit restent sur le téléphone : l'écran marche aussi sans la lampe.
 if(reglages.horaires)Object.assign(etat,reglages.horaires)
-function garderHoraires(){const h={rev:etat.rev,nuit:etat.nuit};if(JSON.stringify(h)!=JSON.stringify(reglages.horaires)){reglages.horaires=structuredClone(h);garder()}}
+function garderHoraires(){const h={rev:etat.rev,nuit:etat.nuit,coucher:etat.coucher};if(JSON.stringify(h)!=JSON.stringify(reglages.horaires)){reglages.horaires=structuredClone(h);garder()}}
 
 addEventListener('keydown',()=>document.documentElement.classList.add('clavier'))
 addEventListener('pointerdown',()=>document.documentElement.classList.remove('clavier'),true)
@@ -618,6 +623,15 @@ function dessinerNuit(){
   $('nuitOn').checked=!!on;$('nuitBloc').classList.toggle('ouvert',!!on);$('nuitDe').value=heure(de);$('nuitA').value=heure(a);$('deTxt').textContent=heure(de);$('aTxt').textContent=heure(a)
 }
 for(const i of['nuitOn','nuitDe','nuitA'])$(i).onchange=nuit
+function dessinerCoucher(){
+  const[on,a]=etat.coucher
+  $('coucherOn').checked=!!on;$('coucherBloc').classList.toggle('ouvert',!!on);$('coucherA').value=heure(a);$('coucherTxt').textContent=heure(a)
+}
+$('coucherOn').onchange=$('coucherA').onchange=()=>{
+  if(!$('coucherA').value)return
+  etat.coucher=[+$('coucherOn').checked,minutes($('coucherA').value)];dessinerCoucher()
+  envoyer({c:'coucher',on:!!etat.coucher[0],a:etat.coucher[1]});garderHoraires()
+}
 $('wifiLigne').onclick=()=>{$('wifiLigne').ariaExpanded=$('wifiBloc').classList.toggle('ouvert')+''}
 $('wifiOk').onclick=()=>{
   const b=$('wifiOk');let essais=0
@@ -668,18 +682,19 @@ function majLien(){
   const brut=lie&&P.etat();if(!brut)return
   const n=JSON.parse(brut)
   if(Date.now()-toucheA<700)for(const k of['on','rgb','lum','mode','sep','led'])n[k]=etat[k]
-  if(P.enAttente()){n.rev=etat.rev;n.nuit=etat.nuit}
+  if(P.enAttente()){n.rev=etat.rev;n.nuit=etat.nuit;n.coucher=etat.coucher}
+  n.coucher??=etat.coucher;$('coucherVieux').hidden=n.v>=9
   n.led??=etat.led // lampe pas encore à jour
   const avant=etat.dodo;etat=n
   $('nomBloc').hidden=!n.nom;if(document.activeElement!=$('nom'))$('nom').value=n.nom??''
   $('sonVieux').hidden=n.v>=7
-  garderHoraires();dessinerLampe();reveils.forEach(f=>f());dessinerNuit()
+  garderHoraires();dessinerLampe();reveils.forEach(f=>f());dessinerNuit();dessinerCoucher()
   if(avant!=n.dodo||!$('dodo').hasChildNodes())$('dodo').replaceChildren(n.dodo?n.dodo+'':ico('lune'))
   $('enReveil').hidden=n.actif<0||!lie
   texte($('wifiEtat'),n.wifi?'Connecté':'')
 }
 $('dodo').append(ico('lune'))
-aller(0);choisirForme(reglages.forme??0);reveils.forEach(f=>f());dessinerNuit();majLien();requestAnimationFrame(direct);P.chargerApplis();P.pret()
+aller(0);choisirForme(reglages.forme??0);reveils.forEach(f=>f());dessinerNuit();dessinerCoucher();majLien();requestAnimationFrame(direct);P.chargerApplis();P.pret()
 setInterval(()=>{if(etat.dodo&&!document.hidden)envoyer({c:'etat'})},30000)
 </script>
 </body>

@@ -88,6 +88,8 @@ L'appli lit le son directement dans le téléphone, donc aussi au casque. Androi
 
 La lampe doit avoir la version 1.6 ou plus.
 
+La lampe peut aussi s'éteindre seule tous les jours : onglet Réveils, « Extinction automatique ». La lumière baisse pendant les 10 dernières minutes et s'éteint à l'heure choisie. Rallumée après, elle reste allumée jusqu'au lendemain. Il faut la version 1.8 dans la lampe.
+
 ## 9. Mises à jour
 
 - **Appli** : elle cherche une nouvelle version à l'ouverture. Un bouton apparaît en haut, touche-le.
