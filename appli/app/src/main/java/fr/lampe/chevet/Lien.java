@@ -36,8 +36,11 @@ final class Lien {
     private BluetoothGattCharacteristic commande;
     private String enVol;  // commande en cours d'écriture
     private boolean occupe, recherche, rapide;
+    private boolean choisie;  // lampe touchée dans la liste : seul cas où l'association est demandée
+    private static final class Vue { String nom; boolean libre, prenable; }
+    private final Map<String, Vue> vues = new LinkedHashMap<>();
     private int versionLampe;
-    String statut = "aucune";  // aucune, recherche, introuvable, connexion, connectee
+    String statut = "aucune";  // aucune, recherche, choix, introuvable, connexion, connectee
     String etat = "";
     Ecouteur ecouteur;
 
@@ -78,7 +81,7 @@ final class Lien {
 
     void demarrer() {
         String adresse = prefs.getString("adresse", null);
-        if (gatt != null || adresse == null || bt == null || !bt.isEnabled() || !autorise()) return;
+        if (gatt != null || recherche || statut.equals("choix") || adresse == null || bt == null || !bt.isEnabled() || !autorise()) return;
         connecter(bt.getRemoteDevice(adresse), true);
     }
 
@@ -86,6 +89,8 @@ final class Lien {
         if (recherche || bt == null || !bt.isEnabled() || !autorise()) return;
         BluetoothLeScanner s = bt.getBluetoothLeScanner();
         if (s == null) return;
+        fil.removeCallbacks(abandon);
+        vues.clear();
         fermer("recherche");
         recherche = true;
         ScanFilter filtre = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build();
@@ -93,7 +98,47 @@ final class Lien {
         fil.postDelayed(finScan, 15000);
     }
 
-    private final Runnable finScan = () -> { arreterScan(); statut("introuvable"); demarrer(); };
+    private final Runnable finScan = () -> {
+        arreterScan();
+        if (vues.isEmpty()) { statut("introuvable"); demarrer(); }
+        else { statut("choix"); fil.postDelayed(this.abandon, 60000); }
+    };
+    /** Personne n'a choisi : retour à la lampe habituelle. */
+    private final Runnable abandon = () -> { vues.clear(); statut("aucune"); demarrer(); };
+
+    /** Lampes trouvées par la dernière recherche. */
+    synchronized String lampes() {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (Map.Entry<String, Vue> v : new ArrayList<>(vues.entrySet()))
+            a.put(new org.json.JSONArray().put(v.getKey()).put(v.getValue().nom).put(v.getValue().prenable));
+        return a.toString();
+    }
+    private synchronized boolean noter(ScanResult r) {
+        BluetoothDevice d = r.getDevice();
+        ScanRecord s = r.getScanRecord();
+        byte[] f = s == null ? null : s.getManufacturerSpecificData(0xFFFF);  // absent avant la version 8
+        Vue v = new Vue();
+        v.nom = s == null || s.getDeviceName() == null ? "Lampe" : s.getDeviceName();
+        v.libre = f != null && f.length > 0 && f[0] == 1;
+        v.prenable = f == null || v.libre || d.getBondState() == BluetoothDevice.BOND_BONDED || d.getAddress().equals(prefs.getString("adresse", null));
+        Vue avant = vues.put(d.getAddress(), v);
+        return avant == null || !avant.nom.equals(v.nom) || avant.prenable != v.prenable;
+    }
+
+    void choisir(String adresse) {
+        Vue v = vues.get(adresse);
+        if (v == null || !v.prenable || gatt != null) return;
+        if (recherche) arreterScan();
+        fil.removeCallbacks(abandon);
+        prefs.edit().putString("adresse", adresse).apply();
+        choisie = true;
+        statut("connexion");
+        BluetoothDevice d = bt.getRemoteDevice(adresse);
+        if (!v.libre || d.getBondState() != BluetoothDevice.BOND_BONDED) { connecter(d, false); return; }
+        // La lampe a oublié ce téléphone : l'ancienne association bloquerait la nouvelle. Android n'a pas de fonction publique pour l'effacer.
+        try { BluetoothDevice.class.getMethod("removeBond").invoke(d); } catch (ReflectiveOperationException e) { android.util.Log.w("Lien", e); }
+        fil.postDelayed(() -> { if (gatt == null) connecter(d, false); }, 1000);
+    }
 
     private void arreterScan() {
         recherche = false;
@@ -105,10 +150,7 @@ final class Lien {
     private final ScanCallback scan = new ScanCallback() {
         @Override public void onScanResult(int type, ScanResult r) {
             fil.post(() -> {
-                if (!recherche) return;
-                arreterScan();
-                prefs.edit().putString("adresse", r.getDevice().getAddress()).apply();
-                connecter(r.getDevice(), false);
+                if (recherche && noter(r)) prevenir();
             });
         }
         @Override public void onScanFailed(int code) { fil.post(finScan); }
@@ -143,12 +185,19 @@ final class Lien {
         return false;
     }
 
-    /** Envoie une commande. Sans connexion, seuls les réglages sont gardés : une notification en retard n'a pas d'intérêt. */
+    private String notif;  // reçue pendant une reconnexion, valable 30 s
+    private long notifA;
+
+    /** Envoie une commande. Sans connexion, seuls les réglages sont gardés, et la dernière notification pendant 30 s. */
     void envoyer(String json) {
         fil.post(() -> {
             String cle = cle(json);
             if (cle != null) { prefs.edit().putString(cle, json).apply(); prevenir(); }
-            if (commande == null) return;
+            if (commande == null) {
+                if (json.contains("\"c\":\"notif\"")) { notif = json; notifA = SystemClock.elapsedRealtime(); demarrer(); }
+                else if (json.contains("\"c\":\"finnotif\"")) notif = null;
+                return;
+            }
             // Curseur en mouvement : seule la dernière position compte.
             if (json.contains("\"c\":\"lampe\"")) attente.removeIf(x -> x.contains("\"c\":\"lampe\""));
             attente.add(json);
@@ -203,7 +252,8 @@ final class Lien {
             pour(g, () -> {
                 if (etatCx == BluetoothProfile.STATE_CONNECTED) {
                     if (g.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) g.requestMtu(517);
-                    else g.getDevice().createBond();
+                    else if (choisie) g.getDevice().createBond();
+                    else fermer("introuvable");  // association effacée : jamais refaite sans que la lampe soit choisie
                 } else if (etatCx == BluetoothProfile.STATE_DISCONNECTED) {
                     fermer("connexion");
                     fil.postDelayed(Lien.this::demarrer, 2000);
@@ -225,10 +275,13 @@ final class Lien {
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
             pour(g, () -> {
                 commande = g.getService(SERVICE).getCharacteristic(COMMANDE);
+                choisie = false;
                 statut("connectee");
                 envoyer("{\"c\":\"heure\",\"utc\":" + System.currentTimeMillis() / 1000 + "}");
                 for (Map.Entry<String, ?> p : prefs.getAll().entrySet())
                     if (p.getKey().startsWith("garde_")) envoyer((String) p.getValue());
+                if (notif != null && SystemClock.elapsedRealtime() - notifA < 30000) envoyer(notif);
+                notif = null;
             });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {

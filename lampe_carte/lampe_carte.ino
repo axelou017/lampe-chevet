@@ -13,7 +13,7 @@
 #include "effets.h"
 #include "logique.h"
 
-constexpr int VERSION = 7;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
+constexpr int VERSION = 8;  // même numéro que versionCode de l'appli, contrôlé par publier.sh
 #define DEPOT "https://github.com/axelou017/lampe-chevet/releases/latest/download/"
 
 // ---- Câblage ----
@@ -35,6 +35,8 @@ constexpr int PIN_BOUTON = 9;                       // bouton BOOT de la carte
 
 constexpr int NB_REVEILS = 4;
 constexpr int TAILLE_MSG = 512;
+constexpr int TAILLE_NOM = 20;  // octets, le nom doit tenir dans l'annonce Bluetooth
+constexpr int NB_BRANCHEMENTS = 5;  // de suite, moins de 10 s chacun : la lampe oublie son téléphone
 
 struct Led { uint32_t rgb = 0xFFB46B; int lum = 100; };  // lum 0 à 100, 0 = LED éteinte
 
@@ -54,6 +56,7 @@ struct Reglages {
 Preferences prefs;
 QueueHandle_t file, fileSon;  // le son a sa case à lui : il ne prend jamais la place d'un réglage
 NimBLECharacteristic *carEtat;
+String nom;
 #if RUBAN_3_FILS
 Adafruit_NeoPixel ruban(NB_LED, PIN_DATA, (RUBAN_RGBW ? NEO_GRBW : NEO_GRB) + NEO_KHZ800);
 #endif
@@ -120,11 +123,12 @@ void publierEtat() {
     a.add((int)r.on); a.add(r.h); a.add(r.m); a.add(r.jours); a.add(r.duree);
   }
   d["nuit"][0] = (int)reg.nuitOn; d["nuit"][1] = reg.nuitDe; d["nuit"][2] = reg.nuitA;
-  d["dodo"] = dureeDodo ? (dureeDodo - min(dureeDodo, millis() - debutDodo)) / 60000 + 1 : 0;
+  d["dodo"] = dureeDodo ? (dureeDodo - min(dureeDodo, millis() - debutDodo) + 59999) / 60000 : 0;
   d["actif"] = reveilActif;
   d["heure"] = heureConnue();
   d["wifi"] = WiFi.status() == WL_CONNECTED;
   d["v"] = VERSION;
+  d["nom"] = nom;
   char buf[TAILLE_MSG];
   size_t n = serializeJson(d, buf, sizeof buf);
   carEtat->setValue((uint8_t *)buf, n);
@@ -166,6 +170,19 @@ void verifierReveils() {
     }
   }
   if (avant != reveilActif) publierEtat();
+}
+
+// ---------- Annonce Bluetooth : le nom, et si la lampe attend un téléphone ----------
+void annoncer() {
+  const uint8_t libre[] = {0xFF, 0xFF, prefs.getString("tel", "").isEmpty()};  // 0xFFFF : aucun fabricant
+  NimBLEDevice::setDeviceName(nom.c_str());
+  NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+  adv->reset();
+  adv->addServiceUUID(UUID_SERVICE);
+  adv->setManufacturerData(libre, sizeof libre);
+  adv->enableScanResponse(true);
+  adv->setName(nom.c_str());
+  if (!NimBLEDevice::getServer()->getConnectedCount()) adv->start();
 }
 
 // ---------- Commandes reçues ----------
@@ -245,6 +262,12 @@ void traiter(const char *msg) {
     arreterReveil(true);
   } else if (c == "demo") {
     debutDemo = millis() | 1;
+  } else if (c == "nom") {
+    String n = d["nom"] | "";
+    n.trim();
+    if (n.isEmpty() || n.length() > TAILLE_NOM) return;
+    prefs.putString("nom", nom = n);
+    annoncer();
   } else if (c == "wifi") {
     prefs.putString("ssid", d["ssid"] | "");
     prefs.putString("pass", d["pass"] | "");
@@ -299,33 +322,25 @@ void dessiner() {
     px[i] = fois(px[i], gain[i]);
   }
 
-  if (debutNotif) {
-    uint32_t e = ms - debutNotif;
-    constexpr uint32_t PULSE = 1200;
-    float f = 0;  // part de la couleur de notif
-    if (notifAppel && e < 60000) f = .5f - .5f * cosf(e * TWO_PI / 700);
-    else if (!notifAppel && e < 3 * PULSE) f = .5f - .5f * cosf(e * TWO_PI / PULSE);
-    else if (notifRappel) { uint32_t q = (e - 3 * PULSE) % 10000; if (q > 8000) f = .5f * (.5f - .5f * cosf((q - 8000) * TWO_PI / 2000)); }
-    else debutNotif = 0;
-    float force = max(.45f, reg.on ? reg.lum / 100.f : 0.f);
-    for (auto &p : px) p = melange(p, fois(couleurNotif, force), f);
-  }
+  if (debutNotif && !notification(ms - debutNotif, notifAppel, notifRappel, couleurNotif, max(.45f, reg.on ? reg.lum / 100.f : 0.f), px, NB_LED))
+    debutNotif = 0;
   envoyer(px);
 }
 
 // ---------- Bluetooth ----------
 struct Serveur : NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override { NimBLEDevice::startAdvertising(); }
-  // Un nouveau téléphone n'est accepté que si c'est le premier, ou dans les 2 min après branchement.
+  // La lampe garde son premier téléphone et refuse tous les autres. Voir oublierTelephone().
   void onAuthenticationComplete(NimBLEConnInfo &info) override {
     if (!info.isEncrypted()) { NimBLEDevice::getServer()->disconnect(info.getConnHandle()); return; }
     if (!connu(info.getIdAddress())) {
-      if (prefs.getString("tel", "").length() && millis() > 120000) {
+      if (prefs.getString("tel", "").length()) {
         NimBLEDevice::deleteBond(info.getIdAddress());
         NimBLEDevice::getServer()->disconnect(info.getConnHandle());
         return;
       }
       prefs.putString("tel", info.getIdAddress().toString().c_str());
+      annoncer();
     }
   }
   bool connu(const NimBLEAddress &a) { return prefs.getString("tel", "") == a.toString().c_str(); }
@@ -343,8 +358,23 @@ struct Commande : NimBLECharacteristicCallbacks {
   }
 } commande;
 
+// Téléphone perdu ou lampe donnée : la brancher et débrancher 5 fois de suite. Elle clignote en bleu, ses réglages restent.
+void oublierTelephone() {
+  if (esp_reset_reason() != ESP_RST_POWERON) return;
+  int n = prefs.getUChar("branche", 0) + 1;
+  if (n >= NB_BRANCHEMENTS) {
+    n = 0;
+    prefs.remove("tel");
+    NimBLEDevice::deleteAllBonds();
+    couleurNotif = {0, .3, 1};
+    debutNotif = millis() | 1;
+  }
+  prefs.putUChar("branche", n);
+}
+
 void demarrerBluetooth() {
-  NimBLEDevice::init("Lampe chevet");
+  nom = prefs.getString("nom", "Lampe chevet");
+  NimBLEDevice::init(nom.c_str());
   NimBLEDevice::setMTU(517);
   NimBLEDevice::setSecurityAuth(true, false, true);
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
@@ -354,11 +384,21 @@ void demarrerBluetooth() {
   svc->createCharacteristic(UUID_COMMANDE, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC, TAILLE_MSG)->setCallbacks(&commande);
   carEtat = svc->createCharacteristic(UUID_ETAT, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::NOTIFY, TAILLE_MSG);
   srv->start();
-  NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
-  adv->addServiceUUID(UUID_SERVICE);
-  adv->enableScanResponse(true);
-  adv->setName("Lampe chevet");
-  adv->start();
+  oublierTelephone();
+  annoncer();
+}
+
+// ---------- Prise USB : mêmes commandes que le Bluetooth, une par ligne ----------
+void lireUsb() {
+  static char l[TAILLE_MSG];
+  static size_t n = 0;
+  while (Serial.available()) {
+    char ch = Serial.read();
+    if (ch != '\n') { if (n < sizeof l - 1) l[n++] = ch; continue; }
+    l[n] = 0; n = 0;
+    traiter(l);
+    Serial.printf("%s libre=%d\n", carEtat->getValue().c_str(), prefs.getString("tel", "").isEmpty());
+  }
 }
 
 // ---------- Bouton de secours : arrête le réveil, sinon allume ou éteint ----------
@@ -436,6 +476,9 @@ void loop() {
   while (xQueueReceive(file, msg, 0)) traiter(msg);
   if (xQueueReceive(fileSon, msg, 0)) traiter(msg);
   lireBouton();
+  lireUsb();
+  static bool pose = false;
+  if (!pose && millis() > 10000) { pose = true; prefs.putUChar("branche", 0); }
   if (millis() - seconde >= 1000) { seconde = millis(); verifierReveils(); verifierMaj(); }
   if (aSauver && millis() - aSauver > 2000) sauver();  // évite d'user la mémoire quand on bouge un curseur
   dessiner();

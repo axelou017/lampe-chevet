@@ -58,7 +58,9 @@ Alimente la lampe avec un chargeur USB de 1 A ou plus.
 4. Onglet Réglages, entre ton Wi-Fi en 2,4 GHz. Sans lui, après une coupure de courant, la lampe attend ton téléphone pour retrouver l'heure.
 5. Si les notifications s'arrêtent après quelques heures, mets la batterie de l'appli sur « Sans restriction ».
 
-Pour associer un autre téléphone, débranche et rebranche la lampe, puis connecte-le dans les 2 minutes. Il remplace le premier.
+Chaque lampe garde son premier téléphone et refuse tous les autres. Son nom se change dans Réglages, « Nom ».
+
+Pour changer de téléphone, branche et débranche la lampe 5 fois de suite, sans la laisser allumée plus de 10 s. Au 5e branchement elle clignote en bleu : laisse-la branchée et connecte le nouveau téléphone. Les réglages de la lampe restent.
 
 Garde l'alarme de ton téléphone en secours : la lampe ne fait pas de son.
 
@@ -119,6 +121,6 @@ Le mur du crâne fait 0,6 mm : dans l'aperçu du logiciel, vérifie qu'il est co
 2. Soude les fils à la carte (section 2). Fixe la carte dans le socle comme sur l'autre lampe, puis pose le couvercle.
 3. Descends le crâne sur l'arche, le côté plat du cou vers l'arrière. Il se centre sur la collerette.
 
-**Première connexion** : branche une seule lampe à la fois, l'appli prend la première qu'elle trouve et la garde en mémoire.
+**Première connexion** : touche « Connecter », puis le nom de ta lampe. Une lampe déjà prise par un autre téléphone apparaît grisée.
 
 Pour modifier le modèle : `bash boitier_crane/lancer.sh 1`.

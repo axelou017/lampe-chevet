@@ -1,6 +1,9 @@
 package fr.lampe.chevet;
 
 import android.app.Notification;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.os.*;
 import android.service.notification.*;
 import java.util.*;
 import org.json.*;
@@ -10,7 +13,37 @@ public class Ecoute extends NotificationListenerService {
     private final Map<String, Integer> actives = new LinkedHashMap<>();
     private String appel;
 
-    @Override public void onListenerConnected() { Lien.de(this).demarrer(); }
+    /** Vrai quand Android transmet les notifications. L'accès peut être donné sans que ce soit le cas, surtout après une mise à jour. */
+    private static volatile boolean branche;
+    /** Dernière notification reçue, pour l'onglet Notifs : [appli, heure, suite donnée]. */
+    static volatile String derniere = "[]";
+
+    @Override public void onListenerConnected() { branche = true; Lien.de(this).demarrer(); }
+    @Override public void onListenerDisconnected() { branche = false; relancer(this); }
+
+    static boolean acces(Context c) {
+        String s = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        return s != null && s.contains(c.getPackageName() + "/");
+    }
+
+    static void relancer(Context contexte) {
+        Context c = contexte.getApplicationContext();
+        if (branche || !acces(c)) return;
+        ComponentName moi = new ComponentName(c, Ecoute.class);
+        requestRebind(moi);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (branche || !acces(c)) return;
+            // Android ignore parfois la demande : éteindre puis rallumer le service l'oblige à le reprendre.
+            PackageManager pm = c.getPackageManager();
+            pm.setComponentEnabledSetting(moi, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(moi, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        }, 4000);
+    }
+
+    private void noter(String appli, int couleur) {
+        derniere = new JSONArray().put(appli).put(System.currentTimeMillis())
+                .put(couleur < 0 ? "coupee" : Lien.de(this).statut.equals("connectee") ? "envoyee" : "attente").toString();
+    }
 
     private JSONObject reglages() {
         try { return new JSONObject(getSharedPreferences("lampe", MODE_PRIVATE).getString("reglages", "{}")); }
@@ -35,7 +68,9 @@ public class Ecoute extends NotificationListenerService {
             boolean decroche = n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
             if (decroche) { if (s.getKey().equals(appel)) finAppel(r); return; }
             int c = couleur(r, "appel");
-            if (c < 0 || s.getKey().equals(appel)) return;
+            if (s.getKey().equals(appel)) return;
+            noter("appel", c);
+            if (c < 0) return;
             appel = s.getKey();
             allumer(c, true, false);
             return;
@@ -43,6 +78,7 @@ public class Ecoute extends NotificationListenerService {
         if (s.isOngoing() || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         if ((n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && actives.containsKey(s.getKey())) return;
         int c = couleur(r, s.getPackageName());
+        noter(s.getPackageName(), c);
         if (c < 0) return;
         actives.put(s.getKey(), c);
         if (appel == null) allumer(c, false, r.optBoolean("rappel"));

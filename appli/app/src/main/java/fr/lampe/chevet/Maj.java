@@ -140,7 +140,7 @@ public class Maj extends BroadcastReceiver {
 
     @SuppressWarnings("deprecation")
     @Override public void onReceive(Context c, Intent i) {
-        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) { rouvrir(c); return; }
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) { Ecoute.relancer(c); rouvrir(c); return; }
         int etat = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (etat == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent demande = i.getParcelableExtra(Intent.EXTRA_INTENT);

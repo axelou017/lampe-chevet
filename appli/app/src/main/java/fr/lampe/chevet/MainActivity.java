@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
         if (!lien.autorise()) requestPermissions(Lien.permissions(), 1);
     }
 
-    @Override protected void onResume() { super.onResume(); lien.ecouteur = this::rafraichir; lien.demarrer(); Oreille.surClaquement = () -> js("window.claquementRecu&&claquementRecu()"); Oreille.surSon = (n, force) -> js("window.sonRecu&&sonRecu(" + Arrays.toString(n) + "," + force + ")"); demanderMicro(); Oreille.appliquer(this); Maj.visible = true; Maj.confirmer(this); Maj.echec = () -> js("majEtat('echec')"); chercherMaj(); rafraichir(); }
+    @Override protected void onResume() { super.onResume(); Ecoute.relancer(this); lien.ecouteur = this::rafraichir; lien.demarrer(); Oreille.surClaquement = () -> js("window.claquementRecu&&claquementRecu()"); Oreille.surSon = (n, force) -> js("window.sonRecu&&sonRecu(" + Arrays.toString(n) + "," + force + ")"); demanderMicro(); Oreille.appliquer(this); Maj.visible = true; Maj.confirmer(this); Maj.echec = () -> js("majEtat('echec')"); chercherMaj(); rafraichir(); }
     @Override protected void onPause() { lien.ecouteur = null; Oreille.surClaquement = null; Oreille.surSon = null; Maj.visible = false; super.onPause(); }
     @Override protected void onDestroy() { Maj.echec = null; web.destroy(); super.onDestroy(); }
     @Override public void onRequestPermissionsResult(int q, String[] p, int[] r) {
@@ -90,11 +90,6 @@ public class MainActivity extends Activity {
         else lien.chercher();
     }
 
-    private boolean accesNotif() {
-        String s = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
-        return s != null && s.contains(getPackageName() + "/");
-    }
-
     private String icone(Drawable d) {
         Bitmap b = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888);
         d.setBounds(0, 0, 72, 72);
@@ -109,7 +104,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void envoyer(String json) { lien.envoyer(json); }
         @JavascriptInterface public String etat() { return lien.etat; }
         @JavascriptInterface public String statut() { return lien.statut; }
-        @JavascriptInterface public boolean acces() { return accesNotif(); }
+        @JavascriptInterface public boolean acces() { return Ecoute.acces(MainActivity.this); }
+        @JavascriptInterface public String derniereNotif() { return Ecoute.derniere; }
+        @JavascriptInterface public String lampes() { return lien.lampes(); }
+        @JavascriptInterface public void choisir(String adresse) { runOnUiThread(() -> lien.choisir(adresse)); }
         @JavascriptInterface public void connecter() { runOnUiThread(MainActivity.this::chercher); }
         @JavascriptInterface public void ouvrirAcces() { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
         @JavascriptInterface public String lire() { return getSharedPreferences("lampe", MODE_PRIVATE).getString("reglages", "{}"); }

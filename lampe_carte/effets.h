@@ -63,3 +63,20 @@ inline Couleur effet(int mode, uint32_t ms, int i, Couleur c) {
   }
   return c;
 }
+
+// Notification, e ms après son arrivée. Passe devant tout : la lumière en cours s'efface, sinon une couleur proche ne se verrait pas.
+// Renvoie faux une fois terminée, sans toucher aux LED.
+inline bool notification(uint32_t e, bool appel, bool rappel, Couleur c, float force, Couleur *px, int n) {
+  constexpr uint32_t PULSE = 1200, APPEL = 60000;
+  uint32_t duree = appel ? APPEL : 3 * PULSE, periode = appel ? 700 : PULSE;
+  if (e >= duree) {
+    if (appel || !rappel) return false;
+    e = (e - duree) % 10000;  // rappel : une pulsation plus douce toutes les 10 s
+    if (e < 8000) return true;
+    e -= 8000; duree = periode = 2000; force *= .5f;
+  }
+  float fond = 1 - fminf(1, fminf(e, duree - e) / 200.f);
+  float k = force * (.5f - .5f * cosf(2 * 3.14159265f * e / periode));
+  for (int i = 0; i < n; i++) px[i] = {px[i].r * fond + c.r * k, px[i].g * fond + c.g * k, px[i].b * fond + c.b * k};
+  return true;
+}
